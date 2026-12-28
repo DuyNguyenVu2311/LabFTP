@@ -43,7 +43,7 @@ Mỗi máy mở trang `localhost` của chính nó. Có thêm bản cửa sổ S
 ## Cách hoạt động
 
 ```mermaid
-flowchart LR
+flowchart TB
     B["Trình duyệt<br>localhost:8088"] --> C["LabFTP Client"]
     C -- "Kênh lệnh, TCP 2121, TLS" --> S["LabFTP Server"]
     C -- "Kênh dữ liệu, TCP 2122–2140, TLS" --> S
