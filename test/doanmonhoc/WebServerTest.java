@@ -663,7 +663,8 @@ public final class WebServerTest {
         ok(tab, "client/upload", Map.of("names", List.of("rớt mạng"), "choice", "restart"));
         waitMoving(tab);
         ok(tab, "client/logout", Map.of());
-        long until = System.currentTimeMillis() + 10_000;
+        // Ngắt đúng lúc chưa mở kênh dữ liệu thì Server chờ kênh đó hết PASV_TIMEOUT_MS mới đóng phiên
+        long until = System.currentTimeMillis() + doanmonhoc.common.Protocol.PASV_TIMEOUT_MS + 5_000;
         while (!ftpSessions.isEmpty() && System.currentTimeMillis() < until) {
             Thread.sleep(20);
         }
