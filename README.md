@@ -10,7 +10,7 @@ Hệ thống truyền tệp kiểu FTP cho phòng lab, viết bằng Java. Giả
 
 ## Tính năng
 
-| | |
+| Tính năng | Mô tả |
 |---|---|
 | **Tạm dừng và tiếp tục** | Phần đã nhận nằm trong tệp `.part`. Bấm Tiếp tục thì chỉ gửi phần còn thiếu. |
 | **Kiểm tra toàn vẹn** | Mã SHA-256 được lưu lúc tải lên. Tệp bị sửa thẳng trên ổ đĩa vẫn bị phát hiện. |
@@ -57,18 +57,21 @@ LabFTP dựa trên mô hình FTP nhưng có lệnh riêng, nên không dùng chu
 
 ## Chạy thử
 
-Cần JDK 22 trở lên. Mở PowerShell tại thư mục dự án, chạy lần lượt:
+Cần Windows, Git và JDK 22 trở lên. Mở PowerShell, chạy lần lượt:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\run_tests.ps1
-java -cp build\classes doanmonhoc.DoAnMonHoc
+git clone https://github.com/DuyNguyenVu2311/LabFTP.git
+cd LabFTP
+powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 ```
 
-Lệnh đầu biên dịch rồi chạy kiểm thử. Lệnh sau mở cửa sổ khởi chạy, bấm **Mở bản web**, bấm **Khởi động** ở Server, rồi mở Client và đăng nhập vào `127.0.0.1`.
+1. Cửa sổ khởi chạy hiện ra, bấm **Mở bản web**.
+2. Bấm **Khởi động** dưới hình Server.
+3. Bấm **Mở Mini-FTP Client**, nhập địa chỉ `127.0.0.1`, cổng `2121` và một tài khoản mẫu.
 
 Chưa cấu hình Supabase thì chương trình vẫn chạy với dữ liệu trong bộ nhớ và các tài khoản mẫu: `admin` / `admin123`, `sv01` / `123456`, `sv02` / `123456`. Mật khẩu mẫu ai cũng đọc được ở đây, nên chỉ dùng để chạy thử.
 
-Cài Supabase, chạy nhiều máy, mở tường lửa và xử lý lỗi: xem [hướng dẫn cài đặt](docs/HUONG_DAN.md).
+Cách cài Supabase, chạy nhiều máy, mở tường lửa và xử lý lỗi nằm trong [hướng dẫn cài đặt và sử dụng](docs/HUONG_DAN.md). Muốn chạy 5 bộ kiểm thử thì dùng `scripts\run_tests.ps1`.
 
 ## Cấu trúc mã nguồn
 
@@ -81,6 +84,7 @@ src/doanmonhoc/
 ├── db/       Supabase, bản lưu tạm, bản trong bộ nhớ
 └── common/   giao thức, SHA-256, TLS, JSON
 database/     tạo bảng và khung nhìn tiếng Việt
+scripts/      chạy chương trình, chạy kiểm thử, mở tường lửa
 test/         5 bộ kiểm thử
 ```
 
@@ -90,3 +94,4 @@ test/         5 bộ kiểm thử
 - Máy ở mạng khác cần VPN như Tailscale. Phần này chưa được thử trên hai máy thật.
 - Trang Server không hỏi mật khẩu quản trị, ai dùng được máy đó đều mở được.
 - Gửi thư mục chỉ có ở bản web.
+- Chưa có chức năng đổi mật khẩu. Muốn thay thì tạo tài khoản mới rồi khóa tài khoản cũ.

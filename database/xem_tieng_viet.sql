@@ -1,6 +1,6 @@
 -- Bốn khung nhìn (VIEW) tiếng Việt để xem và trình bày trên Supabase.
 -- Chỉ để xem: bảng gốc users, file_metadata, transfer_logs, download_permissions giữ nguyên, Server vẫn dùng bảng gốc.
--- Chạy sau schema.sql, trong SQL Editor của project LTM. Chạy lại nhiều lần không lỗi.
+-- Chạy sau schema.sql, trong SQL Editor của project Supabase của LabFTP. Chạy lại nhiều lần không lỗi.
 
 -- 1. Tài khoản (chỉ hiện cách băm, không hiện mật khẩu đã băm)
 CREATE OR REPLACE VIEW public."Tai_Khoan" WITH (security_invoker = true) AS
