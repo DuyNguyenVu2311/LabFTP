@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LabFTP Client</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/chung.css">
+<script src="/chung.js"></script>
+</head>
+<body>
+<header>
+  <a class="ten" href="/">LabFTP</a>
+  <nav class="chuyen" aria-label="Server và Client">
+    <a href="/server"><span class="cham tat" id="dau-cs"></span><b>Server</b><span id="dau-ts"></span></a>
+    <a href="/client" aria-current="page"><span class="cham tat" id="dau-cc"></span><b>Client</b><span id="dau-tc"></span></a>
+  </nav>
+  <span class="viec day-ra" id="viec-client" hidden>
+    <button class="nut nut-tron" id="lam-moi"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 1.5v3h-3"/></svg>Làm mới</button>
+    <button class="nut" id="ngat"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5H2.5v11H6M10 5l3 3-3 3M13 8H6"/></svg>Ngắt kết nối</button></span>
+  <button class="nut nut-tron" id="nen"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 0 13zM8 1.5a6.5 6.5 0 0 1 0 13"/></svg><span>Nền sáng</span></button>
+</header>
+
+<main class="man vao" id="dang-nhap" hidden>
+  <form class="the" id="form-dang-nhap" novalidate>
+    <h1>Đăng nhập Client</h1>
+    <p class="mo">Kết nối tới máy chủ truyền tệp của phòng lab</p>
+    <div class="hang-o">
+      <label class="gian">Địa chỉ máy chủ<input class="o" name="host" value="127.0.0.1" autocomplete="off" spellcheck="false"></label>
+      <label class="o-cong">Cổng<input class="o" name="port" value="2121" inputmode="numeric" autocomplete="off"></label>
+    </div>
+    <label>Tên đăng nhập<input class="o" name="username" value="sv01" autocomplete="username" spellcheck="false"></label>
+    <label>Mật khẩu<input class="o" name="password" type="password" autocomplete="current-password"></label>
+    <p class="mo ghi-chu">Lần sau trang tự điền địa chỉ và tên đăng nhập. Mật khẩu không được lưu.</p>
+    <p class="bao-loi" id="loi-dang-nhap" role="alert" hidden></p>
+    <button class="nut nut-chinh" id="ket-noi">Kết nối</button>
+  </form>
+</main>
+
+<main class="man" id="lam-viec" hidden>
+  <div class="bao" id="bao" role="alert" hidden><span id="bao-chu"></span><button class="nut nut-tron day-ra" id="bao-dong">Đóng</button></div>
+  <div class="hai">
+    <section class="may" id="khung-may" aria-labelledby="h-may">
+      <div class="dau"><h2 id="h-may">Máy cá nhân <span>Local</span></h2><button class="nut nut-tron" id="chon-tm"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.5l1.5 2h7v8h-13z"/></svg>Chọn thư mục</button></div>
+      <div class="duong">
+        <button class="nut" id="len-may" aria-label="Lên thư mục cha trên máy cá nhân"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg>Lên</button>
+        <div class="vet" id="vet-may"></div>
+        <div class="loc"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM11 11l3 3"/></svg><input id="loc-may" placeholder="Lọc tên tệp" aria-label="Lọc tên tệp trên máy cá nhân"></div>
+      </div>
+      <div class="cuon"><table role="grid" aria-labelledby="h-may">
+        <thead><tr><th>Tên tệp</th><th>Loại</th><th class="so">Kích thước</th></tr></thead>
+        <tbody id="ds-may"></tbody>
+      </table></div>
+      <div class="cuoi"><span class="da-chon" id="chon-may"></span><button class="nut nut-chinh" id="tai-len"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg>Tải lên</button></div>
+    </section>
+
+    <section class="may" id="khung-chu" aria-labelledby="h-chu">
+      <div class="dau"><h2 id="h-chu">Máy chủ Lab <span>Remote</span></h2>
+        <button class="nut nut-tron" id="tao-tm"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.5l1.5 2h7v8h-13zM8 7.5v4M6 9.5h4"/></svg>Tạo thư mục</button>
+        <button class="nut nut-tron nut-xoa" id="xoa"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9"/></svg>Xóa</button></div>
+      <div class="duong">
+        <button class="nut" id="len-chu" aria-label="Lên thư mục cha trên máy chủ"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg>Lên</button>
+        <div class="vet" id="vet-chu"></div>
+        <div class="loc"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM11 11l3 3"/></svg><input id="loc-chu" placeholder="Lọc tên tệp" aria-label="Lọc tên tệp trên máy chủ"></div>
+      </div>
+      <div class="cuon"><table role="grid" aria-labelledby="h-chu">
+        <thead><tr><th>Tên mục</th><th class="so">Kích thước</th><th>SHA-256</th></tr></thead>
+        <tbody id="ds-chu"></tbody>
+      </table></div>
+      <div class="cuoi"><span class="da-chon" id="chon-chu"></span>
+        <button class="nut" id="xin-quyen" hidden><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 7.5h9v6h-9zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5"/></svg>Xin quyền tải</button>
+        <button class="nut" id="kiem-tra"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l5.5 2v4c0 3.5-2.3 5.8-5.5 7-3.2-1.2-5.5-3.5-5.5-7v-4zM5.5 8l2 2 3-3.5"/></svg>Kiểm tra SHA-256</button>
+        <button class="nut nut-chinh" id="tai-xuong"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg>Tải xuống</button></div>
+    </section>
+  </div>
+
+  <section class="ban" id="ban" aria-label="Truyền tệp">
+    <svg id="d" aria-hidden="true">
+      <path id="vo"/><path id="chay"/><path id="quet" class="quet" pathLength="100"/><g id="hat" class="hat"></g>
+      <rect id="p1" width="28" height="14" rx="3"/><rect id="p2" width="28" height="14" rx="3"/>
+      <circle id="dau" r="7"/><path id="toe" class="toe"/><circle id="vong" r="6"/>
+    </svg>
+    <div class="tt" id="tt">
+      <div class="pt" id="pt" hidden></div>
+      <div role="status">
+        <h3 id="t1">Chưa có phiên truyền tệp</h3>
+        <p id="t2"></p>
+        <div class="hai-ma" id="hai-ma" hidden><span>Mã gốc<code id="ma-goc"></code></span><span>Mã hiện tại<code id="ma-nay"></code></span></div>
+      </div>
+      <div class="hang">
+        <button class="nut" id="tam-dung" hidden><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>Tạm dừng</button>
+        <button class="nut nut-chinh" id="tiep-tuc" hidden>Tiếp tục</button>
+        <button class="nut nut-tron nut-xoa" id="huy" hidden>Hủy</button>
+      </div>
+    </div>
+    <ul class="ds-tep" id="ds-tep" aria-label="Các tệp trong lượt truyền" hidden></ul>
+    <div class="nk" id="khung-nk">
+      <div class="nk-dau"><h3>Nhật ký giao thức trên kênh điều khiển (Control Connection)</h3><button class="nut nut-tron day-ra" id="an-gt">Ẩn giải thích</button></div>
+      <div class="nhat-ky" id="nhat-ky" tabindex="0" role="log" aria-label="Nhật ký lệnh FTP"></div>
+    </div>
+  </section>
+</main>
+
+<script src="/giai.js"></script>
+<script src="/client.js"></script>
+</body>
+</html>

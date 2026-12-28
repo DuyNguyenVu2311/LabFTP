@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LabFTP</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/chung.css">
+<script src="/chung.js"></script>
+</head>
+<body>
+<header>
+  <a class="ten" href="/">LabFTP</a>
+  <nav class="chuyen" aria-label="Server và Client">
+    <a href="/server"><span class="cham tat" id="dau-cs"></span><b>Server</b><span id="dau-ts"></span></a>
+    <a href="/client"><span class="cham tat" id="dau-cc"></span><b>Client</b><span id="dau-tc"></span></a>
+  </nav>
+  <span class="viec day-ra"><span class="cham vang" id="cham-db"></span><span id="db" role="status">Đang kiểm tra cơ sở dữ liệu...</span></span>
+  <button class="nut nut-tron" id="nen"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 0 13zM8 1.5a6.5 6.5 0 0 1 0 13"/></svg><span>Nền sáng</span></button>
+</header>
+
+<main class="man san" id="san">
+  <div id="anh-sang"></div>
+  <div class="tua">
+    <h1>Hệ thống truyền tệp<br>LabFTP</h1>
+    <p class="mo">Chọn chế độ khởi chạy trên máy này</p>
+  </div>
+
+  <section class="tb" id="tb-server" aria-labelledby="h-sv">
+      <svg class="ve" viewBox="0 0 380 260" aria-hidden="true">
+        <defs>
+          <linearGradient id="g-vo" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#55535A"/><stop offset="1" stop-color="#3A393F"/></linearGradient>
+        </defs>
+        <path d="M30 22L52 6H328L350 22z" fill="#6B6870"/>
+        <rect x="30" y="22" width="320" height="228" rx="4" fill="url(#g-vo)"/>
+        <g stroke="#29282D" stroke-width="2">
+          <path d="M30 98H350M30 174H350"/>
+        </g>
+        <g stroke="#6B6870" stroke-width="1">
+          <path d="M31 100H349M31 176H349M32 24H348"/>
+        </g>
+        <rect x="50" y="38" width="222" height="44" rx="4" fill="#121214"/>
+        <text id="n-ls" class="lcd" x="64" y="67"></text>
+        <circle cx="311" cy="60" r="15" fill="#2C2B30"/>
+        <path id="n-nguon" d="M306 54a8 8 0 1 0 10 0M311 50v9" fill="none" stroke-width="2.500" stroke-linecap="round"/>
+        <g fill="#2C2B30">
+          <rect x="50" y="114" width="40" height="44" rx="3"/>
+          <rect x="96" y="114" width="40" height="44" rx="3"/>
+          <rect x="142" y="114" width="40" height="44" rx="3"/>
+          <rect x="188" y="114" width="40" height="44" rx="3"/>
+          <rect x="234" y="114" width="40" height="44" rx="3"/>
+          <rect x="280" y="114" width="40" height="44" rx="3"/>
+        </g>
+        <g id="n-den">
+          <rect x="56" y="148" width="28" height="4" rx="2"/>
+          <rect x="102" y="148" width="28" height="4" rx="2"/>
+          <rect x="148" y="148" width="28" height="4" rx="2"/>
+          <rect x="194" y="148" width="28" height="4" rx="2"/>
+          <rect x="240" y="148" width="28" height="4" rx="2"/>
+          <rect x="286" y="148" width="28" height="4" rx="2"/>
+        </g>
+        <g stroke="#29282D" stroke-width="5" stroke-linecap="round">
+          <path d="M56 194v36M70 194v36M84 194v36M98 194v36M112 194v36M126 194v36M140 194v36M154 194v36M168 194v36M182 194v36M196 194v36M210 194v36M224 194v36M238 194v36M252 194v36M266 194v36M280 194v36M294 194v36M308 194v36M322 194v36"/>
+        </g>
+        <rect id="cong-sv" x="348" y="118" width="16" height="30" rx="3" fill="#6B6870"/>
+        <rect x="357" y="125" width="8" height="16" fill="#121214"/>
+      </svg>
+    <div class="tb-chu">
+      <h2 id="h-sv">Server</h2>
+      <p class="mo" id="n-ps"></p>
+      <div class="hang"><a class="nut nut-chinh" id="n-ms" href="/server">Mở Mini-FTP Server</a><button class="nut" id="n-bat">Khởi động</button></div>
+    </div>
+  </section>
+
+  <section class="tb" id="tb-client" aria-labelledby="h-cl">
+      <svg class="ve" viewBox="0 0 380 260" aria-hidden="true">
+        <rect x="56" y="14" width="268" height="206" rx="12" fill="url(#g-vo)"/>
+        <rect x="66" y="24" width="248" height="182" rx="4" fill="#121214"/>
+        <text id="n-lc" class="lcd" x="84" y="60"></text>
+        <text id="n-lc2" class="lcd nho" x="84" y="82"></text>
+        <g id="n-man" fill="#34333A">
+          <rect x="84" y="100" width="100" height="60" rx="3"/>
+          <rect x="196" y="100" width="100" height="60" rx="3"/>
+          <g fill="#6B6870">
+            <rect x="92" y="110" width="62" height="5" rx="2"/>
+            <rect x="92" y="122" width="78" height="5" rx="2"/>
+            <rect x="92" y="134" width="50" height="5" rx="2"/>
+            <rect x="92" y="146" width="70" height="5" rx="2"/>
+            <rect x="204" y="110" width="74" height="5" rx="2"/>
+            <rect x="204" y="122" width="52" height="5" rx="2"/>
+            <rect x="204" y="134" width="66" height="5" rx="2"/>
+          </g>
+        </g>
+        <rect x="84" y="178" width="212" height="8" rx="4" fill="#34333A"/>
+        <rect id="n-thanh" x="84" y="178" width="212" height="8" rx="4" fill="#2EC4B6"/>
+        <clipPath id="cat-man">
+          <rect x="66" y="24" width="248" height="182" rx="4"/></clipPath>
+          <g clip-path="url(#cat-man)">
+            <g id="n-nhieu">
+            </g>
+          </g>
+          <path d="M36 222H344L370 244H10z" fill="#6B6870"/>
+          <path d="M10 244H370V247Q370 252 364 252H16Q10 252 10 247z" fill="#3A393F"/>
+          <path d="M150 236H230L236 243H144z" fill="#55535A"/>
+          <rect id="cong-may" x="2" y="238" width="12" height="13" rx="2" fill="#29282D"/>
+        </svg>
+    <div class="tb-chu">
+      <h2 id="h-cl">Client</h2>
+      <p class="mo" id="n-pc"></p>
+      <div class="hang"><a class="nut" id="n-mc" href="/client">Mở Mini-FTP Client</a></div>
+    </div>
+  </section>
+
+  <div class="giua-san" role="status"><h3 id="n-t1"></h3><p class="mo" id="n-t2"></p></div>
+
+  <!-- Sợi dây có trọng lượng: một đầu gắn vào laptop, đầu kia là phích cắm kéo được bằng chuột -->
+      <svg id="day-that" aria-hidden="true">
+        <g id="o-tuong">
+          <rect x="-46" y="-30" width="46" height="60" rx="5" fill="#D8D2CE"/>
+          <rect id="cong-tuong" x="-20" y="-9" width="20" height="18" rx="2" fill="#3A393F"/>
+        </g>
+        <path id="d-bong"/>
+        <path id="d-vien"/>
+        <path id="d-than"/>
+        <path id="d-chay"/>
+        <path id="d-quet" class="quet" pathLength="100"/>
+        <path id="d-sang"/>
+        <path id="d-toe" class="toe"/>
+        <g id="d-goi" class="hat">
+        </g>
+        <circle id="d-xung" r="6"/>
+        <circle id="d-no" r="10"/>
+        <g id="phich">
+          <rect x="-6" y="-24" width="62" height="48" fill="transparent"/>
+          <rect x="22" y="-8" width="20" height="16" rx="4" id="p-duoi"/>
+          <rect x="0" y="-11" width="28" height="22" rx="3" fill="#EDE8E4"/>
+          <path d="M4 -6h8M4 -2h8M4 2h8M4 6h8" stroke="#C99A3B" stroke-width="2"/>
+          <path d="M10 -11l14 -5v5z" fill="#CFC8C3"/>
+        </g>
+      </svg>
+</main>
+
+<script src="/nha.js"></script>
+</body>
+</html>

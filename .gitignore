@@ -1,0 +1,15 @@
+# Cấu hình chứa khóa Supabase thật
+config.properties
+
+# Thư mục biên dịch và đóng gói của NetBeans Ant
+build/
+dist/
+nbproject/private/
+
+# Thư mục lưu tệp phòng lab khi chạy thử cục bộ
+lab_storage/
+test_tmp/
+
+# Ảnh kiểm thử tạm
+*.tmp
+*.part
