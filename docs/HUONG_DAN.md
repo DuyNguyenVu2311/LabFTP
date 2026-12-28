@@ -162,6 +162,7 @@ Quyền áp dụng cho mọi tệp của người đó trong `/shared`, một ch
 | Trang web báo **Chương trình LabFTP trên máy này đã tắt** | Cửa sổ khởi chạy đã bị đóng. Chạy lại jar, bấm **Mở bản web** |
 | **cổng 2121 đang được chương trình khác dùng** | Một Server khác đang chạy trên máy này, thường là cửa sổ Swing. Dừng nó trước |
 | `552 Checksum mismatch` khi bấm Tiếp tục | Tệp gốc đã đổi trong lúc tạm dừng. Bấm **Tiếp tục** lần nữa để truyền lại từ đầu |
+| Bấm đúp jar không mở, hoặc báo `Unable to access jarfile` | Thư mục chứa jar có dấu tiếng Việt, ví dụ `Tải về`. Chuyển jar sang thư mục không dấu như `D:\LabFTP` |
 | `UnsupportedClassVersionError` | Java trên máy đó cũ hơn bản 22 |
 
 ## 6. Chạy test
