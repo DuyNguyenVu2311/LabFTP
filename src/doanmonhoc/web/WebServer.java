@@ -83,7 +83,7 @@ public final class WebServer implements AutoCloseable {
         actions.put("server/users", (tab, body) -> Map.of("items", control.users()));
         actions.put("server/history", (tab, body) -> Map.of("items", control.history()));
         actions.put("server/start", (tab, body) -> {
-            control.start(port(body), text(body, "rootDir"));
+            control.start(port(body));
             return Map.of();
         });
         actions.put("server/stop", (tab, body) -> {

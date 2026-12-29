@@ -204,8 +204,8 @@ async function xemDb() {
 }
 
 /** Bật hoặc tắt Server trên máy này. Đang có máy kết nối thì hỏi trước khi tắt. Trả về false nếu người dùng thôi. */
-async function batTatServer(tt, port, rootDir) {
-  if (!tt.chay) { await goi('server/start', { port, rootDir }); return true; }
+async function batTatServer(tt, port) {
+  if (!tt.chay) { await goi('server/start', { port }); return true; }
   const so = tt.sv.sessions.length;
   if (so && !await hoi({ tieuDe: 'Dừng Server', noiDung: `Đang có ${so} phiên kết nối. Dừng Server sẽ ngắt tất cả.`, nut: [['Để chạy tiếp', null], ['Dừng Server', true, 'nut-xoa']] })) return false;
   await goi('server/stop');

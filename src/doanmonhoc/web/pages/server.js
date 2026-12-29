@@ -72,14 +72,13 @@ tab.forEach((t, i) => {
 });
 
 /* ----- Nút bấm ----- */
-$('chon-goc').onclick = async () => { const dir = await chonThuMuc($('goc').value); if (dir) $('goc').value = dir; };
 $('cau-hinh').onsubmit = e => {
   e.preventDefault();
   lam($('bat-tat'), async () => {
     if (!tt.chay) $('bat-tat').textContent = 'Đang khởi động...';
     const coClient = tt.chay && tt.cungMay && !tt.mat;
     // Để dành cú chập điện cho trang có sợi dây, vì trang này không có dây
-    if (await batTatServer(tt, $('cong').value, $('goc').value) && coClient) sessionStorage.vuaDut = '1';
+    if (await batTatServer(tt, $('cong').value) && coClient) sessionStorage.vuaDut = '1';
     await capNhat();
   }).then(() => { $('bat-tat').textContent = dangChay ? 'Dừng Server' : 'Khởi động Server'; });
 };
@@ -108,16 +107,16 @@ function ve() {
   veDau(tt);
   const sv = tt.sv, vuaBat = dangChay === false && sv.running;
   // Mở thẳng trang này thì lần vẽ đầu chưa biết cổng, nên điền ở lần đầu có số
-  if (sv.port && (sv.running !== dangChay || !coCong)) { $('cong').value = sv.port; $('goc').value = sv.rootDir; if (!coCong) $('bat-tat').disabled = false; coCong = true; }
+  if (sv.port && (sv.running !== dangChay || !coCong)) { $('cong').value = sv.port; if (!coCong) $('bat-tat').disabled = false; coCong = true; }
   if (sv.running !== dangChay) {
     if (dangChay !== null) nhay(document.querySelector('.cong'), 'doi-tt');
     dangChay = sv.running;
     const diaChi = dangChay ? `${sv.ips[0]}:${sv.port}` : 'Chưa mở';
-    datChu($('nhac'), dangChay ? 'Máy Client nhập địa chỉ này' : 'Chọn cổng và thư mục gốc rồi bấm Khởi động Server');
+    datChu($('nhac'), dangChay ? 'Máy Client nhập địa chỉ này' : 'Chọn cổng rồi bấm Khởi động Server');
     // Vừa bấm khởi động thì địa chỉ hiện ra từng ký tự
     $('dia-chi').replaceChildren(...(vuaBat ? [...diaChi].map((c, i) => { const s = the('span', { className: 'ky', textContent: c }); s.style.setProperty('--i', i); return s; }) : [diaChi]));
-    $('chep').hidden = !dangChay; $('chon-goc').hidden = dangChay;
-    for (const id of ['cong', 'goc']) $(id).disabled = dangChay;
+    $('chep').hidden = !dangChay;
+    $('cong').disabled = dangChay;
     $('bat-tat').textContent = dangChay ? 'Dừng Server' : 'Khởi động Server';
     $('bat-tat').className = 'nut ' + (dangChay ? 'nut-xoa' : 'nut-chinh');
   }

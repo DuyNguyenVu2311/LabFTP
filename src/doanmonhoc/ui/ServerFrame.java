@@ -29,7 +29,6 @@ import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -49,7 +48,7 @@ import javax.swing.table.DefaultTableModel;
  */
 public class ServerFrame extends javax.swing.JFrame implements ClientSessionInfo.ServerListener {
     private JTextField txtPort;
-    private JTextField txtRootDir;
+    private Path rootDir = Path.of("lab_storage");
     private JLabel lblServerStatus;
     private JLabel lblDbStatus;
     private JButton btnStartStop;
@@ -138,19 +137,8 @@ public class ServerFrame extends javax.swing.JFrame implements ClientSessionInfo
         txtPort = new JTextField(String.valueOf(Protocol.DEFAULT_PORT), 6);
         Theme.styleField(txtPort, true);
 
-        JLabel lblRoot = new JLabel("Thư mục gốc");
-        lblRoot.setFont(Theme.FONT_SMALL);
-        txtRootDir = new JTextField("lab_storage", 34);
-        Theme.styleField(txtRootDir, true);
-
-        JButton btnBrowse = Theme.secondaryButton("Chọn thư mục");
-        btnBrowse.addActionListener(e -> chooseRootDir());
-
         rowCfg.add(lblPort);
         rowCfg.add(txtPort);
-        rowCfg.add(lblRoot);
-        rowCfg.add(txtRootDir);
-        rowCfg.add(btnBrowse);
 
         topBar.add(rowStatus, BorderLayout.NORTH);
         topBar.add(rowCfg, BorderLayout.SOUTH);
@@ -273,7 +261,7 @@ public class ServerFrame extends javax.swing.JFrame implements ClientSessionInfo
         try {
             AppConfig cfg = AppConfig.loadDefault();
             txtPort.setText(String.valueOf(cfg.getServerPort()));
-            txtRootDir.setText(cfg.getRootDir().toString());
+            rootDir = cfg.getRootDir();
             pasvMinPort = cfg.getPasvMinPort();
             pasvMaxPort = cfg.getPasvMaxPort();
             if (cfg.hasSupabaseConfig()) {
@@ -317,14 +305,6 @@ public class ServerFrame extends javax.swing.JFrame implements ClientSessionInfo
         }.execute();
     }
 
-    private void chooseRootDir() {
-        JFileChooser fc = new JFileChooser(txtRootDir.getText());
-        fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-            txtRootDir.setText(fc.getSelectedFile().getAbsolutePath());
-        }
-    }
-
     private void toggleServer() {
         if (ftpServer != null && ftpServer.isRunning()) {
             ftpServer.stop();
@@ -332,7 +312,6 @@ public class ServerFrame extends javax.swing.JFrame implements ClientSessionInfo
             lblServerStatus.setText("Server đang dừng");
             lblServerStatus.setIcon(VectorIcons.statusDot(Theme.TEXT_MUTED));
             txtPort.setEnabled(true);
-            txtRootDir.setEnabled(true);
             return;
         }
         int port;
@@ -343,7 +322,7 @@ public class ServerFrame extends javax.swing.JFrame implements ClientSessionInfo
             return;
         }
         try {
-            FileStorage storage = new FileStorage(Path.of(txtRootDir.getText().trim()));
+            FileStorage storage = new FileStorage(rootDir);
             ftpServer = new FtpServer(port, pasvMinPort, pasvMaxPort, storage, dataStore, this);
             ftpServer.start();
             String lanIp = NetworkUtil.primaryLanIpv4();
@@ -351,7 +330,6 @@ public class ServerFrame extends javax.swing.JFrame implements ClientSessionInfo
             lblServerStatus.setText("IP LAN: " + lanIp + ":" + ftpServer.getPort() + " (PASV " + pasvMinPort + "-" + pasvMaxPort + ")");
             lblServerStatus.setIcon(VectorIcons.statusDot(Theme.GREEN));
             txtPort.setEnabled(false);
-            txtRootDir.setEnabled(false);
             appendLog(NetworkUtil.connectHint(NetworkUtil.getLocalLanIpv4Addresses(),
                     " cổng " + ftpServer.getPort() + " (PASV " + pasvMinPort + "-" + pasvMaxPort + ")"));
         } catch (IOException e) {

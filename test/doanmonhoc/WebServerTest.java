@@ -679,17 +679,16 @@ public final class WebServerTest {
         try (ServerSocket free = new ServerSocket(0)) {
             port = String.valueOf(free.getLocalPort());
         }
-        String root = temp.resolve("kho_web").toString();
         assert Boolean.FALSE.equals(ok(admin, "server/state", Map.of()).get("running"));
         assert String.valueOf(ok(admin, "server/db", Map.of()).get("text")).contains("Cục bộ");
-        fail(admin, "server/start", Map.of("port", "0", "rootDir", root), "Cổng");
-        fail(admin, "server/start", Map.of("port", port, "rootDir", " "), "Thư mục gốc");
-        fail(admin, "server/start", Map.of("port", String.valueOf(ftp.getPort()), "rootDir", root), "đang được chương trình khác dùng");
-        ok(admin, "server/start", Map.of("port", port, "rootDir", root));
+        fail(admin, "server/start", Map.of("port", "0"), "Cổng");
+        fail(admin, "server/start", Map.of("port", String.valueOf(ftp.getPort())), "đang được chương trình khác dùng");
+        ok(admin, "server/start", Map.of("port", port));
         Map<String, Object> state = ok(admin, "server/state", Map.of());
         assert Boolean.TRUE.equals(state.get("running")) && String.valueOf(state.get("status")).contains(":" + port) : state;
         assert String.valueOf(state.get("ips")).matches("\\[\\d+\\.\\d+\\.\\d+\\.\\d+.*\\]") : "Trang cần địa chỉ máy này: " + state;
-        fail(admin, "server/start", Map.of("port", port, "rootDir", root), "đang chạy");
+        assert !post(admin, "server/state", Map.of()).body().contains("rootDir") : "Trang không được nhận đường dẫn kho tệp";
+        fail(admin, "server/start", Map.of("port", port), "đang chạy");
 
         fail(admin, "server/users/create", Map.of("username", "Sinh Viên", "password", "1234"), "chữ thường");
         fail(admin, "server/users/create", Map.of("username", "web1", "password", "123"), "tối thiểu 4");
@@ -714,6 +713,7 @@ public final class WebServerTest {
         ok(tab, "client/remote", Map.of("cd", "my"));
         ok(tab, "client/upload", Map.of("name", "a.bin"));
         assert "ok".equals(waitEnd(tab).get("level"));
+        assert Files.exists(temp.resolve("kho/home/web1/a.bin")) : "Tệp phải nằm trong server.rootDir của cấu hình";
         String history = post(admin, "server/history", Map.of()).body();
         assert history.contains("a.bin") && history.contains("Khớp") : history;
 
@@ -737,7 +737,7 @@ public final class WebServerTest {
         ok(admin, "server/stop", Map.of());
         assert Boolean.FALSE.equals(ok(admin, "server/state", Map.of()).get("running"));
         fail("tab-j-0002", "client/login", login, "Không kết nối được máy chủ");
-        ok(admin, "server/start", Map.of("port", port, "rootDir", root));
+        ok(admin, "server/start", Map.of("port", port));
         ok("tab-j-0002", "client/login", login);
         ok(admin, "server/stop", Map.of());
     }

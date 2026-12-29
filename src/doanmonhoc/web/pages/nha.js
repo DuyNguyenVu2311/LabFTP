@@ -308,7 +308,7 @@ const capNhat = noiDuoi(async () => doiTrangThai(await hoiTrangThai()));
 $('n-bat').onclick = async () => {
   $('n-bat').disabled = true;
   if (!tt.chay) datChu($('n-bat'), 'Đang khởi động...');
-  try { await batTatServer(tt, tt.sv.port, tt.sv.rootDir); await capNhat(); } catch (e) { await baoLoi(e); }
+  try { await batTatServer(tt, tt.sv.port); await capNhat(); } catch (e) { await baoLoi(e); }
   $('n-bat').disabled = false;
   ve(); // lỗi thì trả lại chữ cũ trên nút
 };

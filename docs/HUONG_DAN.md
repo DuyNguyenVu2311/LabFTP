@@ -23,7 +23,7 @@ java -version
 ### Supabase (làm một lần)
 
 1. Mở SQL Editor của project Supabase, chạy toàn bộ [database/schema.sql](../database/schema.sql). Script tạo 4 bảng và 3 tài khoản mẫu, chạy lại không bị trùng. Muốn xem bảng bằng tiếng Việt thì chạy thêm [database/xem_tieng_viet.sql](../database/xem_tieng_viet.sql): tệp này tạo 4 khung nhìn `Tai_Khoan`, `Thong_Tin_Tep`, `Lich_Su_Truyen_Tep`, `Quyen_Tai_Tep`, bảng gốc giữ nguyên.
-2. Trên máy A, sao chép `config.example.properties` thành `config.properties`, rồi điền `supabase.url` và `supabase.key`.
+2. Trên máy A, sao chép `config.example.properties` thành `config.properties`, rồi điền `supabase.url` và `supabase.key`. Muốn đổi nơi cất tệp thì sửa `server.rootDir`, mặc định là `lab_storage` trong thư mục dự án.
 
 `supabase.key` là khóa bí mật có toàn quyền trên database. Chỉ để nó trên máy A. Không chép `config.properties` sang máy Client và không đưa lên Git.
 

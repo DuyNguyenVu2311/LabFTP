@@ -14,7 +14,6 @@ import doanmonhoc.server.FileStorage;
 import doanmonhoc.server.FtpServer;
 import java.io.IOException;
 import java.net.BindException;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +34,6 @@ public final class ServerControl implements AutoCloseable, ClientSessionInfo.Ser
     private volatile String status = "Server đang dừng";
     private volatile boolean dbWasOk = true;
     private String port;
-    private String rootDir;
 
     public ServerControl(AppConfig config) {
         this.config = config;
@@ -43,7 +41,6 @@ public final class ServerControl implements AutoCloseable, ClientSessionInfo.Ser
                 ? CachedDataStore.open(config.getSupabaseUrl(), config.getSupabaseKey())
                 : new InMemoryDataStore();
         this.port = String.valueOf(config.getServerPort());
-        this.rootDir = config.getRootDir().toString();
     }
 
     @Override
@@ -66,16 +63,13 @@ public final class ServerControl implements AutoCloseable, ClientSessionInfo.Ser
         return s != null && s.isRunning();
     }
 
-    synchronized void start(int port, String rootDir) throws IOException {
+    synchronized void start(int port) throws IOException {
         if (isRunning()) {
             throw new IOException("Server đang chạy rồi");
         }
-        if (rootDir == null || rootDir.isBlank()) {
-            throw new IOException("Cần chọn Thư mục gốc");
-        }
         int min = config.getPasvMinPort();
         int max = config.getPasvMaxPort();
-        FtpServer server = new FtpServer(port, min, max, new FileStorage(Path.of(rootDir.trim())), dataStore, this);
+        FtpServer server = new FtpServer(port, min, max, new FileStorage(config.getRootDir()), dataStore, this);
         try {
             server.start();
         } catch (BindException e) {
@@ -83,7 +77,6 @@ public final class ServerControl implements AutoCloseable, ClientSessionInfo.Ser
         }
         ftpServer = server;
         this.port = String.valueOf(port);
-        this.rootDir = rootDir.trim();
         ips = NetworkUtil.getLocalLanIpv4Addresses();
         status = "IP LAN: " + ips.get(0) + ":" + port + " (PASV " + min + "-" + max + ")";
         log.add(NetworkUtil.connectHint(ips, " cổng " + port + " (PASV " + min + "-" + max + ")"));
@@ -102,7 +95,6 @@ public final class ServerControl implements AutoCloseable, ClientSessionInfo.Ser
         out.put("status", status);
         out.put("ips", ips);
         out.put("port", port);
-        out.put("rootDir", rootDir);
         out.put("askCount", askCount);
         out.put("sessions", sessions.stream().map(s -> Map.of(
                 "id", s.sessionId(), "ip", s.remoteIp(), "user", s.username(),
