@@ -18,6 +18,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import javax.swing.BorderFactory;
@@ -84,8 +86,11 @@ public class ClientFrame extends javax.swing.JFrame {
     private Path lastLocalFile;
     private String lastRemoteName;
     private String lastRemoteDir;
+    // Thứ tự nút của hộp hỏi khi tệp đã có
+    private static final int OVERWRITE = 0;
+    private static final int KEEP_BOTH = 1;
     private static final FtpClientCore.TransferResult KEPT_OLD_FILE =
-            new FtpClientCore.TransferResult(false, false, "", 0L, "Đã giữ tệp cũ, không truyền");
+            new FtpClientCore.TransferResult(false, false, "", 0L, "Đã hủy, không truyền");
 
     public ClientFrame(FtpClientCore client, String host, int port, String username) {
         this.client = client;
@@ -726,10 +731,15 @@ public class ClientFrame extends javax.swing.JFrame {
                     prepareConnection(resume);
                     long[] info = resume ? new long[2] : client.partInfo(remoteName);
                     boolean continuePart = resume || askContinue(info[0], Files.size(fileToSend));
-                    if (!resume && !askOverwrite("Trên máy chủ", remoteName, info[1])) {
-                        return KEPT_OLD_FILE;
+                    int answer = resume ? OVERWRITE : askOverwrite("Trên máy chủ", remoteName, info[1]);
+                    if (answer == KEEP_BOTH) {
+                        Set<String> there = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+                        client.list().forEach(i -> there.add(i.name()));
+                        String free = FileItem.freeName(remoteName, false, there::contains);
+                        lastRemoteName = free; // để nút Tiếp tục truyền đúng tệp mới
+                        return uploadWaitingForLock(fileToSend, free, false);
                     }
-                    return uploadWaitingForLock(fileToSend, remoteName, continuePart);
+                    return answer == OVERWRITE ? uploadWaitingForLock(fileToSend, remoteName, continuePart) : KEPT_OLD_FILE;
                 } catch (IOException e) {
                     err = e.getMessage();
                     return null;
@@ -790,11 +800,15 @@ public class ClientFrame extends javax.swing.JFrame {
                     Path part = localTarget.resolveSibling(localTarget.getFileName() + ".part");
                     boolean continuePart = resume
                             || askContinue(Files.isRegularFile(part) ? Files.size(part) : 0L, remoteSize);
-                    if (!resume && !askOverwrite("Trên máy này", remoteName,
-                            Files.isRegularFile(localTarget) ? Files.size(localTarget) : 0L)) {
+                    int answer = resume ? OVERWRITE : askOverwrite("Trên máy này", remoteName,
+                            Files.isRegularFile(localTarget) ? Files.size(localTarget) : 0L);
+                    if (answer != OVERWRITE && answer != KEEP_BOTH) {
                         return KEPT_OLD_FILE;
                     }
-                    return client.download(remoteName, localTarget, continuePart, pauseFlag, cancelFlag,
+                    Path target = answer == OVERWRITE ? localTarget : localTarget.resolveSibling(
+                            FileItem.freeName(remoteName, false, n -> Files.exists(localTarget.resolveSibling(n))));
+                    lastLocalFile = target; // để nút Tiếp tục truyền đúng tệp mới
+                    return client.download(remoteName, target, continuePart && answer == OVERWRITE, pauseFlag, cancelFlag,
                             (recv, total, bps, from) -> updateProgressUi(recv, total, bps, from));
                 } catch (IOException e) {
                     err = e.getMessage();
@@ -834,16 +848,18 @@ public class ClientFrame extends javax.swing.JFrame {
                 + FileItem.formatSize(totalBytes) + ".\nTruyền tiếp từ đó? (Chọn No để truyền lại từ đầu)") != JOptionPane.NO_OPTION;
     }
 
-    /** Gọi từ luồng nền: hỏi trước khi thay một tệp đã có. */
-    private boolean askOverwrite(String where, String name, long oldSize) throws IOException {
-        return oldSize <= 0 || ask("Ghi đè tệp", where + " đã có tệp " + name + " (" + FileItem.formatSize(oldSize)
-                + ").\nThay tệp đó bằng bản mới?") == JOptionPane.YES_OPTION;
+    /** Gọi từ luồng nền: tệp đã có thì hỏi. Trả về OVERWRITE, KEEP_BOTH, hoặc số khác khi người dùng hủy. */
+    private int askOverwrite(String where, String name, long oldSize) throws IOException {
+        return oldSize <= 0 ? OVERWRITE : ask("Tệp đã có", where + " đã có tệp " + name + " (" + FileItem.formatSize(oldSize)
+                + ").\nGiữ cả hai sẽ lưu tệp mới với tên khác.", "Ghi đè", "Giữ cả hai", "Hủy");
     }
 
-    private int ask(String title, String question) throws IOException {
+    /** Trả về thứ tự của nút được bấm; không có options thì là hộp Yes, No. */
+    private int ask(String title, String question, Object... options) throws IOException {
         int[] answer = new int[1];
         try {
-            SwingUtilities.invokeAndWait(() -> answer[0] = JOptionPane.showConfirmDialog(this, question, title, JOptionPane.YES_NO_OPTION));
+            SwingUtilities.invokeAndWait(() -> answer[0] = JOptionPane.showOptionDialog(this, question, title, JOptionPane.YES_NO_OPTION,
+                    JOptionPane.QUESTION_MESSAGE, null, options.length == 0 ? null : options, null));
         } catch (InterruptedException | InvocationTargetException e) {
             throw new IOException("Không hiển thị được hộp thoại", e);
         }

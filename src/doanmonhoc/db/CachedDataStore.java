@@ -251,7 +251,17 @@ public final class CachedDataStore implements DataStore {
             remote.setUserActive(username, active);
             return null;
         });
-        users.computeIfPresent(username, (k, u) -> new UserRecord(k, u.passwordHash(), u.role(), u.homeSubdir(), active));
+        users.computeIfPresent(username, (k, u) -> u.withActive(active));
+        saveQuietly();
+    }
+
+    @Override
+    public synchronized void setUserEmail(String username, String email) throws IOException {
+        onlineOnly(() -> {
+            remote.setUserEmail(username, email);
+            return null;
+        });
+        users.computeIfPresent(username, (k, u) -> u.withEmail(email));
         saveQuietly();
     }
 
@@ -380,7 +390,7 @@ public final class CachedDataStore implements DataStore {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("synced", synced);
         root.put("users", users.values().stream().map(u -> Map.<String, Object>of("username", u.username(),
-                "hash", u.passwordHash(), "role", u.role(), "home", u.homeSubdir(), "active", u.active())).toList());
+                "hash", u.passwordHash(), "role", u.role(), "home", u.homeSubdir(), "active", u.active(), "email", u.email())).toList());
         root.put("metas", metas.values().stream().map(CachedDataStore::toJson).toList());
         root.put("permissions", permissions.stream().map(p -> Map.<String, Object>of("grantee", p.grantee(),
                 "owner", p.owner(), "granted", p.granted())).toList());
@@ -434,8 +444,9 @@ public final class CachedDataStore implements DataStore {
             for (Object o : (List<Object>) root.get("users")) {
                 Map<String, Object> u = (Map<String, Object>) o;
                 String name = MiniJson.asString(u, "username");
+                String email = MiniJson.asString(u, "email"); // bản lưu tạm cũ chưa có mục này
                 users.put(name, new UserRecord(name, MiniJson.asString(u, "hash"), MiniJson.asString(u, "role"),
-                        MiniJson.asString(u, "home"), MiniJson.asBoolean(u, "active", false)));
+                        MiniJson.asString(u, "home"), MiniJson.asBoolean(u, "active", false), email == null ? "" : email));
             }
             for (Object o : (List<Object>) root.get("metas")) {
                 FileMetaRecord meta = (FileMetaRecord) fromJson((Map<String, Object>) o);

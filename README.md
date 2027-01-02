@@ -16,6 +16,8 @@ Hệ thống truyền tệp kiểu FTP cho phòng lab, viết bằng Java. Giả
 | **Kiểm tra toàn vẹn** | Mã SHA-256 được lưu lúc tải lên. Tệp bị sửa thẳng trên ổ đĩa vẫn bị phát hiện. |
 | **Gửi cả thư mục** | Chọn nhiều tệp hoặc cả thư mục, 3 tệp truyền cùng lúc. |
 | **Cấp quyền tải** | Sinh viên thấy bài của nhau nhưng phải được admin duyệt mới tải được. |
+| **Đăng nhập hai lớp** | Tài khoản có email phải nhập thêm mã 6 số gửi qua Gmail. |
+| **Giữ cả hai khi trùng tên** | Tệp mới được lưu thành `bai(1).txt`, `bai(2).txt`, tệp cũ còn nguyên. |
 | **Mã hóa đường truyền** | Kênh lệnh và kênh dữ liệu đều chạy trên TLS. |
 | **Quản trị** | Xem ai đang kết nối, khóa tài khoản đang đăng nhập, xem lịch sử truyền. |
 | **Chạy khi mất Internet** | Server dùng dữ liệu lưu tạm trong mạng LAN, có mạng lại thì gửi bù lên Supabase. |
@@ -92,6 +94,7 @@ test/         5 bộ kiểm thử
 
 - Chứng chỉ TLS do Server tự ký. Client tin ở lần kết nối đầu, các lần sau so với chứng chỉ đã nhớ.
 - Máy ở mạng khác cần VPN như Tailscale. Phần này chưa được thử trên hai máy thật.
+- Đăng nhập hai lớp mặc định tắt, cần điền Gmail để bật. Mới thử với hộp thư giả, chưa gửi thư thật.
 - Trang Server không hỏi mật khẩu quản trị, ai dùng được máy đó đều mở được.
 - Gửi thư mục chỉ có ở bản web.
 - Chưa có chức năng đổi mật khẩu. Muốn thay thì tạo tài khoản mới rồi khóa tài khoản cũ.

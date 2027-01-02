@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS public.users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Email nhận mã đăng nhập 6 số. Rỗng là tài khoản chỉ cần mật khẩu. Viết riêng để project cũ chạy lại script này là có cột mới.
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '';
+
 -- 2. Bảng thông tin tệp và mã băm SHA-256
 CREATE TABLE IF NOT EXISTS public.file_metadata (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

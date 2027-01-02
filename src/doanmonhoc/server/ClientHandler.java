@@ -3,6 +3,7 @@ package doanmonhoc.server;
 import doanmonhoc.common.FileItem;
 import doanmonhoc.common.HashUtil;
 import doanmonhoc.common.Protocol;
+import doanmonhoc.common.SmtpMailer;
 import doanmonhoc.common.Tls;
 import doanmonhoc.db.FileMetaRecord;
 import doanmonhoc.db.PermissionRecord;
@@ -47,6 +48,9 @@ final class ClientHandler implements Runnable {
     private final String remoteIp;
 
     private volatile UserRecord currentUser;
+    /** Đã đúng mật khẩu, còn chờ mã 6 số. */
+    private volatile UserRecord waitingUser;
+    private TwoFactor.Code code;
     private String currentDir = "/";
     private long pendingOffset = 0L;
     private boolean secure;
@@ -63,6 +67,12 @@ final class ClientHandler implements Runnable {
     String username() {
         UserRecord user = currentUser;
         return user == null ? null : user.username();
+    }
+
+    /** Tính cả phiên mới đúng mật khẩu, để khóa tài khoản thì phiên đang chờ mã cũng bị ngắt. */
+    boolean belongsTo(String username) {
+        UserRecord waiting = waitingUser;
+        return username.equals(username()) || (waiting != null && username.equals(waiting.username()));
     }
 
     /** Đóng cả ba socket từ luồng khác; luồng của phiên này sẽ gặp IOException và tự kết thúc. */
@@ -109,6 +119,10 @@ final class ClientHandler implements Runnable {
                     handleAuth(rawArg, out); // mật khẩu có thể kết thúc bằng dấu cách
                     continue;
                 }
+                if (Protocol.CMD_OTP.equals(cmd)) {
+                    handleOtp(arg, out);
+                    continue;
+                }
                 if (currentUser == null) {
                     sendLine(out, Protocol.CODE_NOT_LOGGED_IN + " Not logged in");
                     continue;
@@ -140,6 +154,8 @@ final class ClientHandler implements Runnable {
     }
 
     private void handleAuth(String arg, BufferedWriter out) throws IOException {
+        waitingUser = null;
+        code = null;
         int sp = arg.indexOf(' ');
         if (sp <= 0) {
             sendLine(out, Protocol.CODE_BAD_ARGS + " Usage: AUTH <username> <password>");
@@ -184,6 +200,55 @@ final class ClientHandler implements Runnable {
             return;
         }
         server.getLoginGuard().forget(guardKey);
+        if (server.getTwoFactor().isNeeded(user)) {
+            waitingUser = user;
+            sendLine(out, Protocol.CODE_NEED_OTP + " Need code by email " + SmtpMailer.mask(user.email()));
+            return;
+        }
+        openSession(user, "", out);
+    }
+
+    /** Lớp thứ hai. Chỉ nhận sau khi AUTH đã đúng mật khẩu trên cùng kết nối này. */
+    private void handleOtp(String arg, BufferedWriter out) throws IOException {
+        UserRecord user = waitingUser;
+        TwoFactor twoFactor = server.getTwoFactor();
+        if (user == null) {
+            sendLine(out, Protocol.CODE_NOT_LOGGED_IN + " Not logged in");
+            return;
+        }
+        if (Protocol.OTP_SEND.equalsIgnoreCase(arg)) {
+            long waitSeconds = twoFactor.tryToSend(user);
+            if (waitSeconds > 0) {
+                sendLine(out, Protocol.CODE_FILE_BUSY + " Đã gửi quá nhiều mã, thử lại sau " + waitSeconds + " giây");
+                return;
+            }
+            code = null; // gửi mã mới thì mã cũ hết dùng được
+            try {
+                code = twoFactor.send(user, remoteIp);
+            } catch (IOException e) {
+                server.log("Không gửi được mã đăng nhập cho " + user.username() + ": " + e.getMessage());
+                sendLine(out, Protocol.CODE_SERVER_ERROR + " Máy chủ không gửi được email chứa mã, hãy báo quản trị viên xem nhật ký Server");
+                return;
+            }
+            server.log("Đã gửi mã đăng nhập của " + user.username() + " tới " + SmtpMailer.mask(user.email()));
+            sendLine(out, Protocol.CODE_OK + " Code sent");
+            return;
+        }
+        if (twoFactor.isTicketOf(arg, user)) {
+            openSession(user, arg, out);
+        } else if (arg.length() > 6) {
+            sendLine(out, Protocol.CODE_NOT_LOGGED_IN + " Session expired, log in again");
+        } else if (twoFactor.matches(code, arg)) {
+            openSession(user, twoFactor.newTicket(user), out);
+        } else {
+            server.log("[" + remoteIp + "] Sai mã đăng nhập của " + user.username());
+            sendLine(out, Protocol.CODE_NOT_LOGGED_IN + (twoFactor.isAlive(code) ? " Wrong code" : " Code expired, send a new one"));
+        }
+    }
+
+    private void openSession(UserRecord user, String ticket, BufferedWriter out) throws IOException {
+        waitingUser = null;
+        code = null;
         if (!user.isAdmin()) {
             server.getStorage().ensureUserHome(user.username());
         }
@@ -191,7 +256,7 @@ final class ClientHandler implements Runnable {
         this.currentDir = "/";
         this.pendingOffset = 0L;
         updateStatus("Sẵn sàng");
-        sendLine(out, Protocol.CODE_LOGIN_OK + " Login OK " + user.role());
+        sendLine(out, Protocol.CODE_LOGIN_OK + " Login OK " + user.role() + (ticket.isEmpty() ? "" : " " + ticket));
     }
 
     private void handleCwd(String arg, BufferedWriter out) throws IOException {

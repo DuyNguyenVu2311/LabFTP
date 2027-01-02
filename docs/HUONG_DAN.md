@@ -60,6 +60,17 @@ Giữ cửa sổ nhỏ này mở trong lúc dùng bản web, đóng nó thì tra
 
 Mỗi máy mở trang `localhost` của chính nó. Trang web không mở được từ máy khác, nên không cần mở tường lửa cho cổng 8088. Các máy vẫn trao đổi tệp với nhau qua cổng 2121 và 2122–2140.
 
+### Đăng nhập hai lớp bằng Gmail (không bắt buộc)
+
+Tài khoản có email thì sau khi nhập đúng mật khẩu còn phải nhập mã 6 số gửi tới email đó. Chỉ làm trên máy A:
+
+1. Project Supabase tạo từ bản cũ thì chạy lại [database/schema.sql](../database/schema.sql) để có cột `email`.
+2. Bật xác minh 2 bước cho Gmail dùng để gửi thư, rồi tạo mật khẩu ứng dụng tại `https://myaccount.google.com/apppasswords`. Gmail do trường hoặc công ty cấp có thể không có mục này.
+3. Mở `config.properties`, điền `mail.user` là địa chỉ Gmail và `mail.password` là mật khẩu ứng dụng 16 ký tự. Khởi động lại chương trình.
+4. Ở trang Server, mục **Quản lý tài khoản**, chọn tài khoản, bấm **Email nhận mã** và nhập email.
+
+Nên để một tài khoản không có email. Mất Internet thì không gửi được mã, tài khoản đó vẫn vào được bằng mật khẩu.
+
 ### Tài khoản mẫu
 
 | Tên đăng nhập | Mật khẩu | Quyền |
@@ -125,6 +136,10 @@ Phần này chưa được thử trên hai máy qua Tailscale thật.
 4. Đang truyền thì **Tạm dừng** và **Tiếp tục** được. **Hủy** thì bỏ phần đã truyền.
 5. Muốn kiểm tra tệp trên máy chủ còn nguyên vẹn không, chọn tệp rồi bấm **Kiểm tra SHA-256**.
 
+### Khi trùng tên tệp
+
+Nơi nhận đã có tệp cùng tên thì chương trình hỏi. **Ghi đè** thay tệp cũ, **Giữ cả hai** lưu tệp mới thành `bai(1).txt`, `bai(2).txt`, **Hủy** thì không truyền.
+
 ### Tải tệp của người khác
 
 Tệp của sinh viên khác trong `/shared` có hình ổ khóa. Tệp do admin đưa lên thì ai cũng tải được.
@@ -153,6 +168,7 @@ Quyền áp dụng cho mọi tệp của người đó trong `/shared`, một ch
 | `451 Máy chủ chưa kết nối được cơ sở dữ liệu` | Máy A mất Internet hoặc Supabase bị tạm ngưng, và chưa từng lưu tạm dữ liệu. Sửa xong thì đăng nhập lại |
 | `534 Máy chủ bắt buộc mã hóa TLS` hoặc `Máy chủ chưa hỗ trợ mã hóa TLS` | Hai máy dùng hai bản khác nhau. Chép cùng một `DoAnMonHoc.jar` sang cả hai |
 | `Chứng chỉ của máy chủ ... khác lần trước` | Vừa đổi máy làm Server mà trùng IP cũ thì xóa tệp nêu trong thông báo rồi kết nối lại. Không đổi máy mà gặp thì đừng nhập mật khẩu, kiểm tra lại IP |
+| `451 Máy chủ không gửi được email chứa mã` | Xem lý do trong nhật ký Server. Thường là máy A mất Internet hoặc `mail.password` sai |
 | `530 Too many failed logins` | Sai mật khẩu 5 lần. Chờ hết số giây trong thông báo, hoặc dừng rồi khởi động lại Server |
 | `425 Máy chủ đang hết cổng truyền tệp` | Quá nhiều người truyền cùng lúc (dải 2122–2140 có 19 cổng). Chờ một lượt xong rồi thử lại |
 | Báo `Xong a/b tệp, c tệp lỗi` | Vài tệp trong nhóm bị lỗi, lý do nằm cạnh tên tệp. Sửa xong bấm **Tiếp tục**, chỉ các tệp lỗi được gửi lại |

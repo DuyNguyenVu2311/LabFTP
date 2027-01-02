@@ -35,6 +35,14 @@
     <p class="bao-loi" id="loi-dang-nhap" role="alert" hidden></p>
     <button class="nut nut-chinh" id="ket-noi">Kết nối</button>
   </form>
+  <form class="the" id="form-ma" novalidate hidden>
+    <h1>Nhập mã xác thực</h1>
+    <p class="mo">Mật khẩu đúng. Mã 6 số vừa được gửi tới <b id="ma-email"></b>, dùng được trong 5 phút. Chưa thấy thì xem cả mục Thư rác.</p>
+    <label>Mã 6 số<input class="o o-ma" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" spellcheck="false"></label>
+    <p class="bao-loi" id="loi-ma" role="alert" hidden></p>
+    <button class="nut nut-chinh" id="xac-nhan">Xác nhận</button>
+    <div class="hang"><button type="button" class="nut" id="ma-lai">Quay lại</button><button type="button" class="nut day-ra" id="gui-lai">Gửi lại mã</button></div>
+  </form>
 </main>
 
 <main class="man" id="lam-viec" hidden>

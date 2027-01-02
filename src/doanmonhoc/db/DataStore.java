@@ -21,6 +21,9 @@ public interface DataStore {
 
     void setUserActive(String username, boolean active) throws IOException;
 
+    /** email rỗng là tắt xác thực hai lớp của tài khoản này. */
+    void setUserEmail(String username, String email) throws IOException;
+
     void upsertFileMeta(FileMetaRecord meta) throws IOException;
 
     Optional<FileMetaRecord> findFileMeta(String relativePath) throws IOException;

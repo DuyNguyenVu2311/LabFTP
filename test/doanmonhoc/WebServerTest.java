@@ -8,6 +8,7 @@ import doanmonhoc.db.InMemoryDataStore;
 import doanmonhoc.server.ClientSessionInfo;
 import doanmonhoc.server.FileStorage;
 import doanmonhoc.server.FtpServer;
+import doanmonhoc.server.TwoFactor;
 import doanmonhoc.web.ServerControl;
 import doanmonhoc.web.WebServer;
 import java.io.IOException;
@@ -31,6 +32,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -70,6 +72,8 @@ public final class WebServerTest {
             testStopWhileServerHoldsOldSession();
             testDownloadAsksBeforeOverwriting();
             testUploadAsksBeforeOverwriting();
+            testKeepBothFiles();
+            testTwoFactorOnWeb();
             testRefreshAfterFailedTransfer();
             testFolderBothWays();
             testManyFilesPauseResumeCancel(true);
@@ -77,7 +81,7 @@ public final class WebServerTest {
             testManyFilesPartlyFail();
             testManyFilesAfterServerDies();
             testServerPage();
-            System.out.println("PASS: WebServerTest (23/23)");
+            System.out.println("PASS: WebServerTest (25/25)");
         } finally {
             if (ftp != null) {
                 ftp.stop();
@@ -476,6 +480,89 @@ public final class WebServerTest {
         ok(tab, "client/logout", Map.of());
     }
 
+    /** Giữ cả hai: tệp mới có tên bai(1).txt, bai(2).txt; tệp cũ không đổi. */
+    private static void testKeepBothFiles() throws Exception {
+        String tab = "tab-keep-001";
+        Path pc = Files.createDirectories(temp.resolve("mayKeep"));
+        Path remote = Files.createDirectories(temp.resolve("ftp/home/sv01/keep"));
+        Files.writeString(pc.resolve("bai.txt"), "máy");
+        Files.writeString(remote.resolve("bai.txt"), "chủ");
+        open(tab, "sv01", pc, "my/keep");
+        for (int i = 1; i <= 2; i++) {
+            ok(tab, "client/upload", Map.of("name", "bai.txt", "choice", "keep"));
+            Map<String, Object> t = waitEnd(tab);
+            assert "ok".equals(t.get("level")) && ("bai(" + i + ").txt").equals(t.get("saved")) : t;
+            assert Files.readString(remote.resolve("bai(" + i + ").txt")).equals("máy");
+        }
+        assert Files.readString(remote.resolve("bai.txt")).equals("chủ") : "Tệp cũ phải giữ nguyên";
+
+        ok(tab, "client/download", Map.of("name", "bai.txt", "choice", "keep"));
+        assert "bai(1).txt".equals(waitEnd(tab).get("saved"));
+        assert Files.readString(pc.resolve("bai(1).txt")).equals("chủ") && Files.readString(pc.resolve("bai.txt")).equals("máy");
+
+        // Nhiều mục có cả thư mục; bai(1).txt cũng nằm trong lượt nên bai.txt không được lấy tên đó
+        Files.createDirectories(pc.resolve("BaiTap/anh"));
+        Files.writeString(pc.resolve("BaiTap/anh/1.txt"), "mới");
+        Files.createDirectories(remote.resolve("BaiTap/anh"));
+        Files.writeString(remote.resolve("BaiTap/anh/1.txt"), "cũ");
+        Files.writeString(pc.resolve("rieng.txt"), "riêng");
+        Map<String, Object> many = Map.of("names", List.of("bai.txt", "BaiTap", "rieng.txt"));
+        assert Boolean.TRUE.equals(ok(tab, "client/upload", many).get("overwrite"));
+        ok(tab, "client/upload", Map.of("names", many.get("names"), "choice", "keep"));
+        Map<String, Object> t = waitEnd(tab);
+        assert "ok".equals(t.get("level")) && List.of("bai(3).txt", "BaiTap(1)", "rieng.txt").equals(t.get("roots")) : t;
+        assert Files.readString(remote.resolve("BaiTap(1)/anh/1.txt")).equals("mới");
+        assert Files.readString(remote.resolve("BaiTap/anh/1.txt")).equals("cũ") && Files.exists(remote.resolve("rieng.txt"));
+
+        ok(tab, "client/remote", Map.of());
+        ok(tab, "client/download", Map.of("names", List.of("bai.txt", "bai(1).txt", "BaiTap"), "choice", "keep"));
+        t = waitEnd(tab);
+        assert "ok".equals(t.get("level")) && List.of("bai(2).txt", "bai(1)(1).txt", "BaiTap(1)").equals(t.get("roots")) : t;
+        assert Files.readString(pc.resolve("BaiTap(1)/anh/1.txt")).equals("cũ");
+        assert Files.readString(pc.resolve("BaiTap/anh/1.txt")).equals("mới") && Files.readString(pc.resolve("bai(1).txt")).equals("chủ");
+        ok(tab, "client/logout", Map.of());
+    }
+
+    private static void testTwoFactorOnWeb() throws Exception {
+        String tab = "tab-otp-0001";
+        AtomicReference<String> mail = new AtomicReference<>();
+        InMemoryDataStore store = new InMemoryDataStore();
+        store.setUserEmail("sv01", "sv01.lab@gmail.com");
+        FtpServer server = new FtpServer(0, new FileStorage(temp.resolve("ftp2fa")), store, null);
+        server.setTwoFactor(new TwoFactor((to, subject, body) -> mail.set(subject.substring(subject.length() - 6)), System::currentTimeMillis));
+        server.start();
+        try {
+            Map<String, String> who = Map.of("host", "127.0.0.1", "port", String.valueOf(server.getPort()), "username", "sv01", "password", "123456");
+            assert "sv***@gmail.com".equals(ok(tab, "client/login", who).get("codeEmail"));
+            assert Boolean.FALSE.equals(ok(tab, "client/state", Map.of()).get("loggedIn")) : "Chưa nhập mã thì chưa được coi là đăng nhập";
+            fail(tab, "client/remote", Map.of(), "Chưa đăng nhập");
+            fail(tab, "client/code", Map.of("code", "12"), "6 chữ số");
+            fail(tab, "client/code", Map.of("code", mail.get().equals("000000") ? "000001" : "000000"), "Wrong code");
+            String first = mail.get();
+            ok(tab, "client/code/send", Map.of());
+            fail("tab-otp-0002", "client/code", Map.of("code", mail.get()), "đăng nhập lại");
+            if (!first.equals(mail.get())) {
+                fail(tab, "client/code", Map.of("code", first), "Wrong code");
+            }
+            ok(tab, "client/code", Map.of("code", mail.get()));
+            Path pc = Files.createDirectories(temp.resolve("mayOtp"));
+            Files.writeString(pc.resolve("a.txt"), "a");
+            Files.writeString(pc.resolve("b.txt"), "b");
+            ok(tab, "client/local", Map.of("go", pc.toString()));
+            ok(tab, "client/remote", Map.of("cd", "/my"));
+            String used = mail.get();
+            ok(tab, "client/upload", Map.of("names", List.of("a.txt", "b.txt"))); // mở phiên song song
+            assert "ok".equals(waitEnd(tab).get("level"));
+            assert used.equals(mail.get()) : "Truyền song song không được đòi mã mới";
+            String log = MiniJson.stringify(ok(tab, "client/state", Map.of()));
+            assert !log.contains(used) && log.contains("OTP ******") : "Mã không được hiện trong nhật ký";
+            assert !log.matches("(?s).*230 Login OK student [0-9a-f]{20}.*") : "Thẻ phiên không được hiện trong nhật ký";
+            ok(tab, "client/logout", Map.of());
+        } finally {
+            server.stop();
+        }
+    }
+
     /** Lần truyền bị lỗi (tường lửa chặn cổng dữ liệu, ổ đĩa đầy...) thì Làm mới và các nút khác vẫn phải dùng được. */
     private static void testRefreshAfterFailedTransfer() throws Exception {
         String tab = "tab-n-0001";
@@ -694,6 +781,12 @@ public final class WebServerTest {
         fail(admin, "server/users/create", Map.of("username", "web1", "password", "123"), "tối thiểu 4");
         ok(admin, "server/users/create", Map.of("username", "web1", "password", "1234"));
         fail(admin, "server/users/create", Map.of("username", "web1", "password", "1234"), "");
+        fail(admin, "server/users/create", Map.of("username", "web2", "password", "1234", "email", "sai"), "Email không hợp lệ");
+        fail(admin, "server/users/email", Map.of("username", "web1", "email", "a@b.com> x"), "Email không hợp lệ");
+        ok(admin, "server/users/email", Map.of("username", "web1", "email", " web1@gmail.com "));
+        assert MiniJson.stringify(ok(admin, "server/users", Map.of())).contains("web1@gmail.com");
+        ok(admin, "server/users/email", Map.of("username", "web1", "email", ""));
+        assert !MiniJson.stringify(ok(admin, "server/users", Map.of())).contains("web1@gmail.com");
         HttpResponse<String> users = post(admin, "server/users", Map.of());
         assert users.body().contains("\"web1\"") && !users.body().toLowerCase().contains("hash") && !users.body().contains("$") : users.body();
 

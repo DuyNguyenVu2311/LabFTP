@@ -1,5 +1,7 @@
 package doanmonhoc.common;
 
+import java.util.function.Predicate;
+
 /**
  * Đại diện một tệp hoặc thư mục trong danh sách Local hoặc Remote.
  */
@@ -21,6 +23,18 @@ public record FileItem(
 
     public FileItem(boolean directory, String name, long size, long lastModifiedEpochMs, String sha256) {
         this(directory, name, size, lastModifiedEpochMs, sha256, "", "");
+    }
+
+    /** Tên chưa ai dùng, giống Google Drive: bai.txt, bai(1).txt, bai(2).txt. Thư mục thì thêm số vào cuối tên. */
+    public static String freeName(String name, boolean directory, Predicate<String> taken) {
+        int dot = directory ? -1 : name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : "";
+        String free = name;
+        for (int i = 1; taken.test(free); i++) {
+            free = base + "(" + i + ")" + ext;
+        }
+        return free;
     }
 
     public String toProtocolLine() {

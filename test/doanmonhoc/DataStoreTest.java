@@ -109,8 +109,12 @@ public final class DataStoreTest {
         assert real.listTransferLogs(10).size() == 1 : "Nhật ký phải được gửi bù đúng một lần";
         store.sync();
         assert real.listTransferLogs(10).size() == 1;
+        store.setUserEmail("sv02", "sv02@gmail.com");
         store.setUserActive("sv02", false);
         down.set(true);
+        assert "sv02@gmail.com".equals(store.findUser("sv02").orElseThrow().email());
+        assert "sv02@gmail.com".equals(new CachedDataStore(remote(real, down), dir.resolve("cache.json")).findUser("sv02").orElseThrow().email())
+                : "Mất Internet rồi bật lại Server thì vẫn phải đòi mã 6 số";
         assert !store.findUser("sv02").orElseThrow().active() : "Khóa tài khoản xong rồi mất mạng thì vẫn bị khóa";
     }
 
@@ -328,6 +332,11 @@ public final class DataStoreTest {
 
             UserRecord u = ds.findUser("sv01").orElseThrow();
             assert "sv01".equals(u.username()) && u.active();
+            assert u.email().isEmpty() : "Project chưa có cột email vẫn phải đọc được tài khoản";
+            ds.createUser(u);
+            assert !lastBody.get().contains("email") : "Chưa có email thì không gửi cột có thể chưa tồn tại";
+            ds.setUserEmail("sv01", "a@gmail.com");
+            assert lastBody.get().contains("a@gmail.com") : lastBody.get();
 
             ds.insertTransferLog(new TransferLogRecord("sv01", "UPLOAD", "shared/Báo cáo.pdf", 1024, 1024, 512, "COMPLETED", true, null));
             assert lastBody.get().contains("Báo cáo.pdf");

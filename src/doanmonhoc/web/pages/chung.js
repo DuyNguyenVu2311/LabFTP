@@ -33,12 +33,12 @@ function the(ten, thuoc = {}, ...con) {
 }
 
 /** Hộp thoại chung. Trả về giá trị của nút đã bấm (hoặc chữ đã nhập), null nếu nhấn Esc. */
-function hoi({ tieuDe, noiDung = '', nut, nhap = false }) {
+function hoi({ tieuDe, noiDung = '', nut, nhap = false, giaTri = '' }) {
   return new Promise(xong => {
-    const o = nhap ? the('input', { className: 'o', ariaLabel: tieuDe, spellcheck: false }) : '';
+    const o = nhap ? the('input', { className: 'o', ariaLabel: tieuDe, value: giaTri, spellcheck: false }) : '';
     const hop = the('dialog', {}, the('h2', { textContent: tieuDe }), the('p', { textContent: noiDung, hidden: !noiDung }), o,
-      the('div', { className: 'hop-nut' }, ...nut.map(([chu, giaTri, lop = '']) =>
-        the('button', { textContent: chu, className: 'nut ' + lop, onclick: () => dong(nhap && giaTri ? o.value.trim() : giaTri) }))));
+      the('div', { className: 'hop-nut' }, ...nut.map(([chu, tra, lop = '']) =>
+        the('button', { textContent: chu, className: 'nut ' + lop, onclick: () => dong(nhap && tra ? o.value.trim() : tra) }))));
     const dong = v => { hop.close(); hop.remove(); xong(v); };
     hop.oncancel = e => { e.preventDefault(); dong(null); };
     if (nhap) o.onkeydown = e => { if (e.key === 'Enter') dong(o.value.trim()); };

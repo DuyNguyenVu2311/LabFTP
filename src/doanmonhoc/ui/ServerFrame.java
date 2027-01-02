@@ -3,6 +3,7 @@ package doanmonhoc.ui;
 import doanmonhoc.common.AppConfig;
 import doanmonhoc.common.FileItem;
 import doanmonhoc.common.HashUtil;
+import doanmonhoc.common.MailSender;
 import doanmonhoc.common.NetworkUtil;
 import doanmonhoc.common.Protocol;
 import doanmonhoc.db.CachedDataStore;
@@ -14,6 +15,7 @@ import doanmonhoc.db.UserRecord;
 import doanmonhoc.server.ClientSessionInfo;
 import doanmonhoc.server.FileStorage;
 import doanmonhoc.server.FtpServer;
+import doanmonhoc.server.TwoFactor;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -67,6 +69,7 @@ public class ServerFrame extends javax.swing.JFrame implements ClientSessionInfo
 
     private DataStore dataStore;
     private FtpServer ftpServer;
+    private MailSender mailer;
     private int pasvMinPort = 2122;
     private int pasvMaxPort = 2140;
 
@@ -262,6 +265,7 @@ public class ServerFrame extends javax.swing.JFrame implements ClientSessionInfo
             AppConfig cfg = AppConfig.loadDefault();
             txtPort.setText(String.valueOf(cfg.getServerPort()));
             rootDir = cfg.getRootDir();
+            mailer = cfg.getMailer();
             pasvMinPort = cfg.getPasvMinPort();
             pasvMaxPort = cfg.getPasvMaxPort();
             if (cfg.hasSupabaseConfig()) {
@@ -324,6 +328,7 @@ public class ServerFrame extends javax.swing.JFrame implements ClientSessionInfo
         try {
             FileStorage storage = new FileStorage(rootDir);
             ftpServer = new FtpServer(port, pasvMinPort, pasvMaxPort, storage, dataStore, this);
+            ftpServer.setTwoFactor(new TwoFactor(mailer, System::currentTimeMillis));
             ftpServer.start();
             String lanIp = NetworkUtil.primaryLanIpv4();
             btnStartStop.setText("Dừng Server");

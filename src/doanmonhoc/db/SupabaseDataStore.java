@@ -36,7 +36,7 @@ public final class SupabaseDataStore implements DataStore {
 
     @Override
     public Optional<UserRecord> findUser(String username) throws IOException {
-        String q = "/users?select=username,password_hash,role,home_subdir,is_active&username=eq."
+        String q = "/users?select=*&username=eq."
                 + SupabaseHttpClient.encodeParam(username) + "&limit=1";
         List<Map<String, Object>> rows = MiniJson.parseObjectArray(client.get(q));
         if (rows.isEmpty()) {
@@ -47,7 +47,7 @@ public final class SupabaseDataStore implements DataStore {
 
     @Override
     public List<UserRecord> listUsers() throws IOException {
-        String q = "/users?select=username,password_hash,role,home_subdir,is_active&order=username.asc";
+        String q = "/users?select=*&order=username.asc";
         List<Map<String, Object>> rows = MiniJson.parseObjectArray(client.get(q));
         List<UserRecord> out = new ArrayList<>(rows.size());
         for (Map<String, Object> r : rows) {
@@ -64,6 +64,9 @@ public final class SupabaseDataStore implements DataStore {
         body.put("role", user.role());
         body.put("home_subdir", user.homeSubdir());
         body.put("is_active", user.active());
+        if (!user.email().isEmpty()) {
+            body.put("email", user.email());
+        }
         client.post("/users", MiniJson.stringify(body), "return=minimal");
     }
 
@@ -73,6 +76,11 @@ public final class SupabaseDataStore implements DataStore {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("is_active", active);
         client.patch(q, MiniJson.stringify(body));
+    }
+
+    @Override
+    public void setUserEmail(String username, String email) throws IOException {
+        client.patch("/users?username=eq." + SupabaseHttpClient.encodeParam(username), MiniJson.stringify(Map.of("email", email)));
     }
 
     @Override
@@ -231,13 +239,16 @@ public final class SupabaseDataStore implements DataStore {
         return out;
     }
 
+    /** Đọc mọi cột, để project chưa thêm cột email vẫn đăng nhập được bằng mật khẩu. */
     private static UserRecord mapUser(Map<String, Object> r) {
+        String email = MiniJson.asString(r, "email");
         return new UserRecord(
                 MiniJson.asString(r, "username"),
                 MiniJson.asString(r, "password_hash"),
                 MiniJson.asString(r, "role"),
                 MiniJson.asString(r, "home_subdir"),
-                MiniJson.asBoolean(r, "is_active", true)
+                MiniJson.asBoolean(r, "is_active", true),
+                email == null ? "" : email
         );
     }
 

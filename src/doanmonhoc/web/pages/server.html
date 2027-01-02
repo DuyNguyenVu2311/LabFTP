@@ -49,14 +49,17 @@
       <form class="thanh" id="tao-tk" autocomplete="off" novalidate>
         <label>Tên đăng nhập<input class="o" name="username" autocomplete="off" spellcheck="false"></label>
         <label>Mật khẩu<input class="o" name="password" type="password" autocomplete="new-password"></label>
+        <label>Email nhận mã<input class="o" name="email" type="email" placeholder="Không bắt buộc" autocomplete="off" spellcheck="false"></label>
         <button class="nut nut-chinh">Tạo tài khoản sinh viên</button>
         <button type="button" class="nut day-ra" id="khoa"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 7.5h9v6h-9zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5"/></svg>Khóa / Mở khóa</button>
         <button type="button" class="nut" id="cap-quyen"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11"/></svg>Cấp quyền tải</button>
+        <button type="button" class="nut" id="doi-email"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h13v9h-13zM1.5 4l6.5 5L14.5 4"/></svg>Email nhận mã</button>
         <button type="button" class="nut nut-tron" id="tai-tk">Tải lại</button>
       </form>
+      <p class="mo ghi-chu nhac-mail" id="nhac-mail" hidden>Xác thực hai lớp đang tắt vì chưa điền mail.user và mail.password trong config.properties.</p>
       <ul class="ds-xin" id="ds-xin" aria-label="Yêu cầu xin quyền tải" hidden></ul>
       <table role="grid" aria-label="Danh sách tài khoản">
-        <thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Thư mục riêng</th><th>Được tải tệp của</th><th>Trạng thái</th></tr></thead>
+        <thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Thư mục riêng</th><th>Email nhận mã</th><th>Được tải tệp của</th><th>Trạng thái</th></tr></thead>
         <tbody id="ds-tk"></tbody>
       </table>
     </section>

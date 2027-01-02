@@ -47,6 +47,8 @@ final class Batch extends Transfer {
     }
 
     final List<String> roots;
+    /** Mục trùng tên mà người dùng chọn giữ cả hai: tên gốc sang tên mới ở nơi nhận. */
+    private final Map<String, String> renamed;
     private List<Item> items = List.of();
     private boolean listed;
     private IOException fatal;
@@ -55,9 +57,22 @@ final class Batch extends Transfer {
     private long movedBytes;
     private long beginNs;
 
-    Batch(boolean upload, List<String> roots, Path localDir, String remoteDir) {
-        super(upload, roots.size() == 1 ? roots.get(0) : roots.size() + " mục", localDir, remoteDir);
+    Batch(boolean upload, List<String> roots, Map<String, String> renamed, Path localDir, String remoteDir) {
+        super(upload, roots.size() == 1 ? renamed.getOrDefault(roots.get(0), roots.get(0)) : roots.size() + " mục", localDir, remoteDir);
         this.roots = roots;
+        this.renamed = renamed;
+    }
+
+    /** Đổi tên mục đứng đầu đường dẫn, ví dụ BaiTap/anh/1.png thành BaiTap(1)/anh/1.png. */
+    String savedPath(String path) {
+        int slash = path.indexOf('/');
+        String root = slash < 0 ? path : path.substring(0, slash);
+        return renamed.getOrDefault(root, root) + (slash < 0 ? "" : path.substring(slash));
+    }
+
+    @Override
+    String savedName() {
+        return name;
     }
 
     @Override
@@ -185,7 +200,7 @@ final class Batch extends Transfer {
         }
         items.stream().filter(i -> i.step == Step.FAILED).limit(SHOWN_FAILURES)
                 .forEach(i -> shown.add(Map.of("name", i.name, "percent", 0L, "error", i.error)));
-        out.put("roots", roots);
+        out.put("roots", roots.stream().map(this::savedPath).toList());
         out.put("files", shown);
         out.put("filesDone", count(Step.DONE));
         out.put("filesTotal", items.size());

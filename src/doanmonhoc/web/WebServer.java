@@ -58,6 +58,8 @@ public final class WebServer implements AutoCloseable {
         return t;
     });
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
+    /** Đã đúng mật khẩu, còn chờ người dùng nhập mã 6 số. */
+    private final Map<String, ClientSession> waiting = new ConcurrentHashMap<>();
     private final ScheduledExecutorService cleaner = Executors.newSingleThreadScheduledExecutor(task -> {
         Thread t = new Thread(task, "LabFTP-Web-Cleaner");
         t.setDaemon(true);
@@ -91,7 +93,11 @@ public final class WebServer implements AutoCloseable {
             return Map.of();
         });
         actions.put("server/users/create", (tab, body) -> {
-            control.createUser(text(body, "username"), text(body, "password"));
+            control.createUser(text(body, "username"), text(body, "password"), text(body, "email"));
+            return Map.of();
+        });
+        actions.put("server/users/email", (tab, body) -> {
+            control.setEmail(text(body, "username"), text(body, "email"));
             return Map.of();
         });
         actions.put("server/permissions", (tab, body) -> Map.of("items", control.permissions()));
@@ -114,7 +120,31 @@ public final class WebServer implements AutoCloseable {
                 throw new IOException("Cần nhập địa chỉ máy chủ, tên đăng nhập và mật khẩu");
             }
             ClientSession session = new ClientSession(host.trim(), port(body), username.trim(), password);
+            if (session.codeEmail() != null) {
+                logout(waiting.put(tab, session));
+                return Map.of("codeEmail", session.codeEmail());
+            }
+            logout(waiting.remove(tab));
             logout(sessions.put(tab, session));
+            return Map.of();
+        });
+        actions.put("client/code", (tab, body) -> {
+            ClientSession session = waiting(tab);
+            String code = String.valueOf(text(body, "code")).trim();
+            if (!code.matches("[0-9]{6}")) {
+                throw new IOException("Mã gồm đúng 6 chữ số");
+            }
+            session.confirmCode(code);
+            waiting.remove(tab, session);
+            logout(sessions.put(tab, session));
+            return Map.of();
+        });
+        actions.put("client/code/send", (tab, body) -> {
+            waiting(tab).sendCode();
+            return Map.of();
+        });
+        actions.put("client/code/cancel", (tab, body) -> {
+            logout(waiting.remove(tab));
             return Map.of();
         });
         actions.put("client/logout", (tab, body) -> {
@@ -122,6 +152,10 @@ public final class WebServer implements AutoCloseable {
             return Map.of();
         });
         actions.put("client/state", (tab, body) -> {
+            ClientSession notYet = waiting.get(tab);
+            if (notYet != null) {
+                notYet.touch(); // trang còn mở thì còn chờ mã
+            }
             if (!sessions.containsKey(tab)) {
                 return Map.of("loggedIn", false);
             }
@@ -158,6 +192,15 @@ public final class WebServer implements AutoCloseable {
         });
     }
 
+    private ClientSession waiting(String tab) throws IOException {
+        ClientSession s = waiting.get(tab);
+        if (s == null) {
+            throw new IOException("Phiên chờ mã đã hết, hãy đăng nhập lại");
+        }
+        s.touch();
+        return s;
+    }
+
     private ClientSession session(String tab) throws IOException {
         ClientSession s = sessions.get(tab);
         if (s == null) {
@@ -187,11 +230,13 @@ public final class WebServer implements AutoCloseable {
     }
 
     private void closeIdleTabs() {
-        sessions.forEach((tab, s) -> {
-            if (s.isIdle(tabIdleMs) && sessions.remove(tab, s)) {
-                logout(s);
-            }
-        });
+        for (Map<String, ClientSession> map : List.of(sessions, waiting)) {
+            map.forEach((tab, s) -> {
+                if (s.isIdle(tabIdleMs) && map.remove(tab, s)) {
+                    logout(s);
+                }
+            });
+        }
     }
 
     /** Lệnh FTP kết thúc bằng dấu xuống dòng, nên chữ gửi từ trang không được chứa ký tự này. */
@@ -253,6 +298,7 @@ public final class WebServer implements AutoCloseable {
         }
         cleaner.shutdownNow();
         sessions.values().forEach(ClientSession::logout);
+        waiting.values().forEach(ClientSession::logout);
         pool.shutdownNow();
     }
 

@@ -78,7 +78,14 @@ public final class InMemoryDataStore implements DataStore {
         if (old == null) {
             throw new IOException("Không tìm thấy tài khoản: " + username);
         }
-        users.put(username, new UserRecord(old.username(), old.passwordHash(), old.role(), old.homeSubdir(), active));
+        users.put(username, old.withActive(active));
+    }
+
+    @Override
+    public void setUserEmail(String username, String email) throws IOException {
+        if (users.computeIfPresent(username, (k, u) -> u.withEmail(email)) == null) {
+            throw new IOException("Không tìm thấy tài khoản: " + username);
+        }
     }
 
     @Override

@@ -4,6 +4,7 @@ import doanmonhoc.client.FtpClientCore;
 import doanmonhoc.client.TransferProgress;
 import doanmonhoc.common.FileItem;
 import doanmonhoc.common.HashUtil;
+import doanmonhoc.common.SmtpMailer;
 import doanmonhoc.common.Tls;
 import doanmonhoc.db.DataStore;
 import doanmonhoc.db.InMemoryDataStore;
@@ -11,6 +12,7 @@ import doanmonhoc.db.UserRecord;
 import doanmonhoc.server.FileStorage;
 import doanmonhoc.server.FtpServer;
 import doanmonhoc.server.LoginGuard;
+import doanmonhoc.server.TwoFactor;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -90,12 +92,224 @@ public final class ProtocolTransferTest {
             testOldServerWithoutTlsIsRefused();
             testLoginGuard();
             testTooManyWrongPasswords();
-            System.out.println("PASS: ProtocolTransferTest (38/38)");
+            testFreeName();
+            testTwoFactorLogin();
+            testSmtpMailer();
+            System.out.println("PASS: ProtocolTransferTest (41/41)");
         } finally {
             server.stop();
             deleteRecursive(serverRoot);
             deleteRecursive(clientDir);
             deleteRecursive(home);
+        }
+    }
+
+    private static void testFreeName() {
+        Set<String> there = Set.of("bai.txt", "bai(1).txt", "BaiTap.v2", ".env", "ghichu");
+        assert "bai(2).txt".equals(FileItem.freeName("bai.txt", false, there::contains));
+        assert "moi.txt".equals(FileItem.freeName("moi.txt", false, there::contains)) : "Chưa trùng thì giữ nguyên tên";
+        assert "BaiTap.v2(1)".equals(FileItem.freeName("BaiTap.v2", true, there::contains)) : "Thư mục không có phần đuôi";
+        assert ".env(1)".equals(FileItem.freeName(".env", false, there::contains));
+        assert "ghichu(1)".equals(FileItem.freeName("ghichu", false, there::contains));
+    }
+
+    private static void refused(FtpClientCore c, String code, String expected) {
+        try {
+            c.confirmCode(code);
+        } catch (IOException e) {
+            assert e.getMessage().contains(expected) : e.getMessage();
+            return;
+        }
+        throw new AssertionError("Mã " + code + " phải bị từ chối");
+    }
+
+    /** Đúng mật khẩu, nhận được yêu cầu nhập mã, nhưng chưa xin gửi mã. */
+    private static FtpClientCore passwordOnly(int port, String user) throws IOException {
+        FtpClientCore c = new FtpClientCore();
+        c.connect("127.0.0.1", port);
+        try {
+            c.login(user, "123456");
+        } catch (FtpClientCore.CodeRequiredException e) {
+            assert "sv***@gmail.com".equals(e.email) : "Email phải được che bớt: " + e.email;
+            return c;
+        }
+        throw new AssertionError("Tài khoản có email phải đòi mã");
+    }
+
+    private static void testTwoFactorLogin() throws Exception {
+        Path root = Files.createTempDirectory("labftp_2fa_");
+        List<String> mails = new java.util.concurrent.CopyOnWriteArrayList<>();
+        AtomicBoolean mailDown = new AtomicBoolean();
+        AtomicLong now = new AtomicLong(1_000_000L);
+        InMemoryDataStore store = new InMemoryDataStore();
+        store.setUserEmail("sv01", "sv01.lab@gmail.com");
+        FtpServer server = new FtpServer(0, new FileStorage(root), store, null);
+        server.setTwoFactor(new TwoFactor((to, subject, body) -> {
+            if (mailDown.get()) {
+                throw new IOException("mất mạng");
+            }
+            assert "sv01.lab@gmail.com".equals(to) : to;
+            mails.add(subject.substring(subject.length() - 6));
+        }, now::get));
+        server.start();
+        int port = server.getPort();
+        try {
+            FtpClientCore noEmail = new FtpClientCore();
+            noEmail.connect("127.0.0.1", port);
+            noEmail.login("sv02", "123456"); // chưa có email thì chỉ cần mật khẩu
+            noEmail.quit();
+            FtpClientCore wrongPass = new FtpClientCore();
+            wrongPass.connect("127.0.0.1", port);
+            try {
+                wrongPass.login("sv01", "sai");
+                throw new AssertionError("Sai mật khẩu phải bị từ chối");
+            } catch (IOException e) {
+                assert e.getMessage().startsWith("530") && !(e instanceof FtpClientCore.CodeRequiredException) : e;
+            }
+            try {
+                wrongPass.sendCode();
+                throw new AssertionError("Sai mật khẩu thì không được xin mã");
+            } catch (IOException e) {
+                assert e.getMessage().startsWith("530") && mails.isEmpty() : e;
+            }
+            wrongPass.close();
+
+            FtpClientCore c = passwordOnly(port, "sv01");
+            refused(c, "123456", "530"); // chưa gửi mã nào
+            c.sendCode();
+            try {
+                c.list();
+                throw new AssertionError("Chưa nhập mã thì không được xem tệp");
+            } catch (IOException e) {
+                assert e.getMessage().startsWith("530") : e;
+            }
+            String good = mails.get(0);
+            String bad = good.equals("000000") ? "000001" : "000000";
+            FtpClientCore thief = passwordOnly(port, "sv01");
+            refused(thief, good, "530"); // mã thuộc về đúng kết nối đã xin
+            thief.close();
+            refused(c, bad, "Wrong code");
+            c.confirmCode(good);
+            c.cwd("my");
+
+            // Nối lại và mở phiên song song: không gửi thêm thư, không hỏi mã
+            c.close();
+            c.ensureConnected();
+            assert "/my".equals(c.pwd()) : c.pwd();
+            FtpClientCore sibling = c.openSibling("/my", null);
+            sibling.list();
+            sibling.quit();
+            assert mails.size() == 1 : "Nối lại không được gửi mã mới";
+
+            FtpClientCore tired = passwordOnly(port, "sv01");
+            tired.sendCode();
+            for (int i = 0; i < 5; i++) {
+                refused(tired, mails.get(1).equals(bad) ? "000002" : bad, i < 4 ? "Wrong code" : "Code expired");
+            }
+            refused(tired, mails.get(1), "Code expired"); // sai 5 lần thì mã đúng cũng hết dùng được
+            tired.sendCode();
+            now.addAndGet(TwoFactor.CODE_MS);
+            refused(tired, mails.get(2), "Code expired");
+
+            // Khóa tài khoản lúc đang chờ mã
+            tired.sendCode();
+            store.setUserActive("sv01", false);
+            server.disconnectUser("sv01");
+            try {
+                tired.confirmCode(mails.get(3));
+                throw new AssertionError("Tài khoản vừa bị khóa mà vẫn vào được");
+            } catch (IOException expected) {
+                // Server đã ngắt phiên đang chờ mã
+            }
+            store.setUserActive("sv01", true);
+
+            now.addAndGet(TwoFactor.CODE_MS);
+            FtpClientCore many = passwordOnly(port, "sv01");
+            mailDown.set(true);
+            try {
+                many.sendCode();
+                throw new AssertionError("Không gửi được thư phải báo lỗi");
+            } catch (IOException e) {
+                assert e.getMessage().startsWith("451") : e;
+            }
+            mailDown.set(false);
+            for (int i = 0; i < 4; i++) {
+                many.sendCode();
+            }
+            try {
+                many.sendCode();
+                throw new AssertionError("Xin mã liên tục phải bị chặn");
+            } catch (IOException e) {
+                assert e.getMessage().startsWith("450") : e;
+            }
+            many.close();
+
+            // Thẻ của phiên cũ hết hạn sau 12 giờ thì phải đăng nhập lại
+            now.addAndGet(13 * 60 * 60_000L);
+            c.close();
+            try {
+                c.ensureConnected();
+                throw new AssertionError("Thẻ hết hạn mà vẫn nối lại được");
+            } catch (IOException e) {
+                assert e.getMessage().startsWith("530") : e;
+            }
+        } finally {
+            server.stop();
+            deleteRecursive(root);
+        }
+    }
+
+    /** Máy chủ thư giả trên máy này: kiểm đúng trình tự lệnh SMTP và nội dung thư. */
+    private static void testSmtpMailer() throws Exception {
+        List<String> got = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try (ServerSocket fake = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            Thread t = new Thread(() -> {
+                try (Socket s = fake.accept()) {
+                    rawSend(s, "220 thu gia");
+                    boolean data = false;
+                    for (String line = rawLine(s); ; line = rawLine(s)) {
+                        got.add(line);
+                        if (line.equals("QUIT")) {
+                            return;
+                        }
+                        if (data) {
+                            if (line.equals(".")) {
+                                data = false;
+                                rawSend(s, "250 ok");
+                            }
+                        } else if (line.startsWith("EHLO")) {
+                            rawSend(s, "250-SIZE 100\r\n250 AUTH LOGIN");
+                        } else if (line.equals("DATA")) {
+                            data = true;
+                            rawSend(s, "354 go");
+                        } else if (line.equals("AUTH LOGIN") || got.size() == 3) {
+                            rawSend(s, "334 xx");
+                        } else {
+                            rawSend(s, got.size() == 4 ? "235 ok" : "250 ok");
+                        }
+                    }
+                } catch (IOException e) {
+                    got.add("LỖI " + e);
+                }
+            });
+            t.start();
+            SmtpMailer mailer = new SmtpMailer("127.0.0.1", fake.getLocalPort(), "gui@gmail.com", "matkhau", false);
+            mailer.send("nhan@gmail.com", "Mã đăng nhập", "Mã là 012345");
+            t.join(5_000);
+            java.util.Base64.Decoder b64 = java.util.Base64.getMimeDecoder();
+            assert "gui@gmail.com".equals(new String(b64.decode(got.get(2)), StandardCharsets.UTF_8)) : got;
+            assert "matkhau".equals(new String(b64.decode(got.get(3)), StandardCharsets.UTF_8)) : got;
+            assert got.contains("MAIL FROM:<gui@gmail.com>") && got.contains("RCPT TO:<nhan@gmail.com>") : got;
+            String body = String.join("", got.subList(got.indexOf("") + 1, got.indexOf(".")));
+            assert "Mã là 012345".equals(new String(b64.decode(body), StandardCharsets.UTF_8)) : got;
+            for (String evil : List.of("a@b.com>\r\nRCPT TO:<x@y.com", "a b@c.com", "khong-co-a-cong", "a@b")) {
+                try {
+                    mailer.send(evil, "x", "x");
+                    throw new AssertionError("Phải chặn địa chỉ " + evil);
+                } catch (IOException e) {
+                    assert e.getMessage().contains("không hợp lệ") : e;
+                }
+            }
         }
     }
 

@@ -16,8 +16,15 @@ public final class AppConfig {
     private final int pasvMinPort;
     private final int pasvMaxPort;
     private final Path rootDir;
+    private final MailSender mailer;
 
     public AppConfig(String supabaseUrl, String supabaseKey, int serverPort, int pasvMinPort, int pasvMaxPort, Path rootDir) {
+        this(supabaseUrl, supabaseKey, serverPort, pasvMinPort, pasvMaxPort, rootDir, null);
+    }
+
+    public AppConfig(String supabaseUrl, String supabaseKey, int serverPort, int pasvMinPort, int pasvMaxPort, Path rootDir,
+            MailSender mailer) {
+        this.mailer = mailer;
         this.supabaseUrl = supabaseUrl == null ? "" : supabaseUrl.trim();
         this.supabaseKey = supabaseKey == null ? "" : supabaseKey.trim();
         this.serverPort = serverPort;
@@ -55,7 +62,20 @@ public final class AppConfig {
         int pasvMin = Integer.parseInt(props.getProperty("server.pasvMinPort", "2122").trim());
         int pasvMax = Integer.parseInt(props.getProperty("server.pasvMaxPort", "2140").trim());
         String root = props.getProperty("server.rootDir", "lab_storage").trim();
-        return new AppConfig(url, key, port, pasvMin, pasvMax, Path.of(root).toAbsolutePath().normalize());
+        return new AppConfig(url, key, port, pasvMin, pasvMax, Path.of(root).toAbsolutePath().normalize(), mailer(props));
+    }
+
+    /** Chưa điền đủ Gmail và mật khẩu ứng dụng thì không bật xác thực hai lớp. */
+    private static MailSender mailer(Properties props) {
+        String user = props.getProperty("mail.user", "").trim();
+        String password = props.getProperty("mail.password", "").replace(" ", ""); // Google hiện mật khẩu thành 4 nhóm cách nhau
+        return user.isEmpty() || password.isEmpty() ? null : new SmtpMailer(props.getProperty("mail.host", "smtp.gmail.com").trim(),
+                Integer.parseInt(props.getProperty("mail.port", "465").trim()), user, password);
+    }
+
+    /** null khi chưa bật xác thực hai lớp. */
+    public MailSender getMailer() {
+        return mailer;
     }
 
     public boolean hasSupabaseConfig() {

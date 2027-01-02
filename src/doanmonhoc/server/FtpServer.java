@@ -38,6 +38,7 @@ public final class FtpServer {
     private final ConcurrentHashMap<String, ClientSessionInfo> sessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ClientHandler> handlers = new ConcurrentHashMap<>();
 
+    private TwoFactor twoFactor = new TwoFactor(null, System::currentTimeMillis);
     private ServerSocket serverSocket;
     private ExecutorService pool;
     private Thread acceptThread;
@@ -62,6 +63,11 @@ public final class FtpServer {
         this.listener = listener;
     }
 
+    /** Bật lớp đăng nhập thứ hai cho các tài khoản có email. Gọi trước start(). */
+    public void setTwoFactor(TwoFactor twoFactor) {
+        this.twoFactor = twoFactor;
+    }
+
     public synchronized void start() throws IOException {
         if (running.get()) {
             return;
@@ -72,6 +78,8 @@ public final class FtpServer {
         running.set(true);
         log("Server khởi động trên cổng " + serverSocket.getLocalPort() + " (" + dataStore.getBackendName() + ")");
         log("Mã hóa TLS đã bật, vân tay chứng chỉ: " + fingerprint.substring(0, 16));
+        log(twoFactor.isOn() ? "Xác thực hai lớp đã bật: tài khoản có email phải nhập thêm mã 6 số"
+                : "Xác thực hai lớp đang tắt: chưa điền mail.user và mail.password trong config.properties");
 
         acceptThread = new Thread(this::acceptLoop, "LabFTP-Accept");
         acceptThread.setDaemon(true);
@@ -100,7 +108,7 @@ public final class FtpServer {
     /** Ngắt mọi phiên của một tài khoản, dùng khi admin khóa tài khoản đó. */
     public void disconnectUser(String username) {
         for (ClientHandler handler : handlers.values()) {
-            if (username.equals(handler.username())) {
+            if (handler.belongsTo(username)) {
                 handler.disconnect();
             }
         }
@@ -120,6 +128,10 @@ public final class FtpServer {
 
     public DataStore getDataStore() {
         return dataStore;
+    }
+
+    TwoFactor getTwoFactor() {
+        return twoFactor;
     }
 
     LoginGuard getLoginGuard() {

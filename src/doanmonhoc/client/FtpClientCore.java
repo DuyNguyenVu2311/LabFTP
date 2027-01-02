@@ -37,6 +37,8 @@ public final class FtpClientCore implements Closeable {
     private int port;
     private String username;
     private String password;
+    /** Thẻ phiên Server cấp sau khi nhập đúng mã 6 số, để nối lại không phải nhập mã lần nữa. */
+    private String ticket;
     private String currentDir = "/";
     private volatile Socket controlSocket;
     private volatile Socket dataSocket;
@@ -89,15 +91,55 @@ public final class FtpClientCore implements Closeable {
         return controlSocket != null && controlSocket.isConnected() && !controlSocket.isClosed();
     }
 
+    /** Mật khẩu đúng, nhưng tài khoản bật xác thực hai lớp: gọi sendCode() rồi confirmCode(). */
+    public static final class CodeRequiredException extends IOException {
+        /** Email đã che bớt, ví dụ ng***@gmail.com. */
+        public final String email;
+
+        CodeRequiredException(String reply) {
+            super(reply);
+            email = reply.substring(reply.lastIndexOf(' ') + 1);
+        }
+    }
+
+    public synchronized void sendCode() throws IOException {
+        sendCommand(Protocol.CMD_OTP + " " + Protocol.OTP_SEND);
+        String reply = readReply();
+        if (!reply.startsWith("200")) {
+            throw new IOException(reply);
+        }
+    }
+
+    public synchronized void confirmCode(String code) throws IOException {
+        sendCommand(Protocol.CMD_OTP + " " + code, Protocol.CMD_OTP + " ******");
+        String line = readLine();
+        String[] parts = line.split(" ");
+        boolean ok = parts.length == 5 && "230".equals(parts[0]);
+        if (protocolLogger != null) {
+            protocolLogger.accept("<", ok ? line.substring(0, line.lastIndexOf(' ')) + " ******" : line);
+        }
+        if (!ok) {
+            throw new IOException(line);
+        }
+        ticket = parts[4];
+        currentDir = "/";
+    }
+
     public synchronized String login(String username, String password) throws IOException {
         sendCommand(Protocol.CMD_AUTH + " " + username + " " + password,
                 Protocol.CMD_AUTH + " " + username + " ******");
         String reply = readReply();
-        if (!reply.startsWith("230")) {
+        if (!reply.startsWith("230") && !reply.startsWith("331")) {
             throw new IOException(reply);
         }
         this.username = username;
         this.password = password;
+        if (reply.startsWith("331")) {
+            if (ticket == null) {
+                throw new CodeRequiredException(reply);
+            }
+            confirmCode(ticket);
+        }
         this.currentDir = "/";
         return reply;
     }
@@ -119,7 +161,7 @@ public final class FtpClientCore implements Closeable {
         String dir = currentDir;
         connect(host, port);
         try {
-            login(username, password);
+            relogin();
             // Giữ thư mục cũ kể cả khi CWD lỗi, để lần thử sau không ghi nhầm vào "/"
             currentDir = dir;
             if (!"/".equals(dir)) {
@@ -131,13 +173,25 @@ public final class FtpClientCore implements Closeable {
         }
     }
 
+    /** Admin vừa bật xác thực hai lớp cho phiên chưa có thẻ, thì coi như hết phiên và người dùng phải đăng nhập lại. */
+    private void relogin() throws IOException {
+        try {
+            login(username, password);
+        } catch (CodeRequiredException e) {
+            throw new IOException("530 Session expired, log in again", e);
+        }
+    }
+
     /** Mở thêm một phiên cùng máy chủ, cùng tài khoản, đứng ở thư mục dir, để truyền song song nhiều tệp. */
     public synchronized FtpClientCore openSibling(String dir, BiConsumer<String, String> logger) throws IOException {
         FtpClientCore other = new FtpClientCore();
         other.setProtocolLogger(logger);
         try {
             other.connect(host, port);
-            other.login(username, password);
+            other.ticket = ticket;
+            other.username = username;
+            other.password = password;
+            other.relogin();
             other.cwd(dir);
             return other;
         } catch (IOException e) {

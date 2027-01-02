@@ -8,15 +8,18 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 
 /**
@@ -189,7 +192,12 @@ public class LoginFrame extends javax.swing.JFrame {
                 FtpClientCore client = new FtpClientCore();
                 try {
                     client.connect(host, port);
-                    client.login(user, pass);
+                    try {
+                        client.login(user, pass);
+                    } catch (FtpClientCore.CodeRequiredException need) {
+                        client.sendCode();
+                        askCode(client, need.email);
+                    }
                     return client;
                 } catch (IOException ex) {
                     client.close();
@@ -217,6 +225,32 @@ public class LoginFrame extends javax.swing.JFrame {
                 }
             }
         }.execute();
+    }
+
+    /** Gọi từ luồng nền: hỏi mã 6 số tới khi đúng, sai 5 lần hoặc người dùng hủy. */
+    private void askCode(FtpClientCore client, String email) throws IOException {
+        String question = "Nhập mã 6 số vừa gửi tới " + email;
+        while (true) {
+            String[] typed = new String[1];
+            String text = question;
+            try {
+                SwingUtilities.invokeAndWait(() -> typed[0] = JOptionPane.showInputDialog(this, text, "Xác thực hai lớp", JOptionPane.QUESTION_MESSAGE));
+            } catch (InterruptedException | InvocationTargetException e) {
+                throw new IOException("Không hiển thị được hộp thoại", e);
+            }
+            if (typed[0] == null) {
+                throw new IOException("Đã hủy đăng nhập");
+            }
+            try {
+                client.confirmCode(typed[0].trim());
+                return;
+            } catch (IOException e) {
+                if (!String.valueOf(e.getMessage()).contains("Wrong code")) {
+                    throw e;
+                }
+                question = "Mã chưa đúng. Nhập lại mã 6 số vừa gửi tới " + email;
+            }
+        }
     }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables

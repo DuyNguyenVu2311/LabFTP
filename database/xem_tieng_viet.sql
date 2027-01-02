@@ -10,7 +10,8 @@ SELECT
     COALESCE(NULLIF(home_subdir, ''), '(toàn bộ kho)') AS "Thu_Muc_Rieng",
     CASE WHEN is_active THEN 'Đang mở' ELSE 'Đã khóa' END AS "Trang_Thai",
     split_part(password_hash, ':', 1) AS "Cach_Bam_Mat_Khau",
-    to_char(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI:SS') AS "Ngay_Tao"
+    to_char(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI:SS') AS "Ngay_Tao",
+    CASE WHEN email = '' THEN 'Chưa có' ELSE left(email, 2) || '***' || substr(email, strpos(email, '@')) END AS "Email_Nhan_Ma"
 FROM public.users
 ORDER BY username;
 

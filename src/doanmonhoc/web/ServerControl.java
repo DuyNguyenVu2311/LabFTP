@@ -4,6 +4,7 @@ import doanmonhoc.common.AppConfig;
 import doanmonhoc.common.FileItem;
 import doanmonhoc.common.HashUtil;
 import doanmonhoc.common.NetworkUtil;
+import doanmonhoc.common.SmtpMailer;
 import doanmonhoc.db.CachedDataStore;
 import doanmonhoc.db.DataStore;
 import doanmonhoc.db.InMemoryDataStore;
@@ -12,6 +13,7 @@ import doanmonhoc.db.UserRecord;
 import doanmonhoc.server.ClientSessionInfo;
 import doanmonhoc.server.FileStorage;
 import doanmonhoc.server.FtpServer;
+import doanmonhoc.server.TwoFactor;
 import java.io.IOException;
 import java.net.BindException;
 import java.util.HashMap;
@@ -70,6 +72,7 @@ public final class ServerControl implements AutoCloseable, ClientSessionInfo.Ser
         int min = config.getPasvMinPort();
         int max = config.getPasvMaxPort();
         FtpServer server = new FtpServer(port, min, max, new FileStorage(config.getRootDir()), dataStore, this);
+        server.setTwoFactor(new TwoFactor(config.getMailer(), System::currentTimeMillis));
         try {
             server.start();
         } catch (BindException e) {
@@ -94,6 +97,8 @@ public final class ServerControl implements AutoCloseable, ClientSessionInfo.Ser
         out.put("running", isRunning());
         out.put("status", status);
         out.put("ips", ips);
+        out.put("vpn", ips.stream().filter(NetworkUtil::isVpnAddress).findFirst().orElse(""));
+        out.put("twoFactor", config.getMailer() != null);
         out.put("port", port);
         out.put("askCount", askCount);
         out.put("sessions", sessions.stream().map(s -> Map.of(
@@ -119,7 +124,7 @@ public final class ServerControl implements AutoCloseable, ClientSessionInfo.Ser
     List<Map<String, Object>> users() throws IOException {
         return dataStore.listUsers().stream().map(u -> Map.<String, Object>of(
                 "username", u.username(), "role", u.role(), "home", u.homeSubdir(),
-                "active", u.active(), "admin", u.isAdmin())).toList();
+                "active", u.active(), "email", u.email(), "admin", u.isAdmin())).toList();
     }
 
     /** Mỗi dòng: grantee được (hoặc đang xin) tải tệp của owner. */
@@ -143,12 +148,44 @@ public final class ServerControl implements AutoCloseable, ClientSessionInfo.Ser
         log.add(allowed ? "Admin cho " + grantee + " tải tệp của " + owner : "Admin không cho " + grantee + " tải tệp của " + owner);
     }
 
-    void createUser(String username, String password) throws IOException {
+    /** email rỗng thì tài khoản chỉ cần mật khẩu. */
+    void setEmail(String username, String email) throws IOException {
+        String value = checkedEmail(email);
+        dataStore.findUser(String.valueOf(username)).orElseThrow(() -> new IOException("Không có tài khoản " + username));
+        try {
+            dataStore.setUserEmail(username, value);
+        } catch (IOException e) {
+            throw noEmailColumn(e);
+        }
+        log.add(value.isEmpty() ? "Admin tắt xác thực hai lớp của " + username
+                : "Admin đặt email nhận mã của " + username + ": " + SmtpMailer.mask(value));
+    }
+
+    private static String checkedEmail(String email) throws IOException {
+        String value = email == null ? "" : email.trim();
+        if (!value.isEmpty() && !SmtpMailer.isValidEmail(value)) {
+            throw new IOException("Email không hợp lệ, ví dụ đúng: ten@gmail.com");
+        }
+        return value;
+    }
+
+    private static IOException noEmailColumn(IOException e) {
+        String msg = String.valueOf(e.getMessage());
+        return msg.contains("PGRST204") && msg.contains("email")
+                ? new IOException("Supabase chưa có cột email. Chạy lại database/schema.sql trong SQL Editor rồi thử lại", e) : e;
+    }
+
+    void createUser(String username, String password, String email) throws IOException {
+        String mail = checkedEmail(email);
         if (username == null || password == null || !UserRecord.isValidUsername(username.trim()) || password.length() < 4) {
             throw new IOException("Tên đăng nhập chỉ gồm chữ thường không dấu, số, dấu _ (tối đa 32 ký tự) và mật khẩu tối thiểu 4 ký tự");
         }
         String name = username.trim();
-        dataStore.createUser(new UserRecord(name, HashUtil.hashPassword(password), "student", "home/" + name, true));
+        try {
+            dataStore.createUser(new UserRecord(name, HashUtil.hashPassword(password), "student", "home/" + name, true, mail));
+        } catch (IOException e) {
+            throw noEmailColumn(e);
+        }
         log.add("Admin đã tạo tài khoản sinh viên: " + name);
     }
 

@@ -39,6 +39,11 @@ class Transfer implements TransferProgress {
         this.remoteDir = remoteDir;
     }
 
+    /** Tên tệp ở nơi nhận; khác tên gốc khi người dùng chọn giữ cả hai tệp. */
+    String savedName() {
+        return upload ? name : localFile.getFileName().toString();
+    }
+
     synchronized boolean isRunning() {
         return running;
     }
@@ -95,6 +100,7 @@ class Transfer implements TransferProgress {
     synchronized Map<String, Object> state() {
         Map<String, Object> out = new HashMap<>(Map.of("upload", upload, "name", name, "running", running,
                 "canResume", canResume, "percent", percent, "stats", stats, "text", text, "level", level));
+        out.put("saved", savedName());
         out.put("done", done);
         out.put("total", total);
         out.put("speed", speed);

@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileSystemException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -47,18 +48,37 @@ final class ClientSession {
     /** Các kết nối phụ khi truyền nhiều tệp song song. */
     private final List<FtpClientCore> workers = new CopyOnWriteArrayList<>();
     private volatile boolean loggedOut;
+    /** Email đã che bớt đang chờ nhập mã, null khi tài khoản không bật xác thực hai lớp. */
+    private String codeEmail;
 
     ClientSession(String host, int port, String username, String password) throws IOException {
         title = username + " @ " + host + ":" + port;
         client.setProtocolLogger((direction, line) -> log.add(direction + " " + line));
         try {
             client.connect(host, port);
-            client.login(username, password);
+            try {
+                client.login(username, password);
+            } catch (FtpClientCore.CodeRequiredException e) {
+                client.sendCode();
+                codeEmail = e.email;
+            }
         } catch (IOException e) {
             client.close();
             throw isLost(e) ? new IOException("Không kết nối được máy chủ " + host + ":" + port
                     + ". Kiểm tra địa chỉ IP, cổng và Server đã khởi động chưa. (" + e.getMessage() + ")", e) : e;
         }
+    }
+
+    String codeEmail() {
+        return codeEmail;
+    }
+
+    void sendCode() throws IOException {
+        client.sendCode();
+    }
+
+    void confirmCode(String code) throws IOException {
+        client.confirmCode(code);
     }
 
     @FunctionalInterface
@@ -213,7 +233,7 @@ final class ClientSession {
 
     /**
      * Bắt đầu tải lên hoặc tải xuống. Nếu lần trước còn tệp .part, hoặc sắp ghi đè một tệp đã có, thì trả về
-     * câu hỏi; trang hỏi người dùng rồi gọi lại với choice là "resume" hoặc "restart".
+     * câu hỏi; trang hỏi người dùng rồi gọi lại với choice là "resume", "restart", hoặc "keep" để giữ cả hai tệp.
      */
     synchronized Map<String, Object> start(boolean upload, String name, String choice) throws IOException {
         requireIdle();
@@ -237,7 +257,7 @@ final class ClientSession {
                 total = Files.size(file);
                 if (info[1] > 0) {
                     replaces = "Trên máy chủ, thư mục " + remoteDir + " đã có tệp " + name + " ("
-                            + FileItem.formatSize(info[1]) + ").\nTải lên sẽ thay tệp đó bằng bản trên máy này.";
+                            + FileItem.formatSize(info[1]) + ").\nGhi đè sẽ thay tệp đó. Giữ cả hai sẽ lưu tệp mới với tên khác.";
                 }
             } else {
                 Path partFile = partFile(file);
@@ -245,20 +265,38 @@ final class ClientSession {
                 total = remoteItems.stream().filter(i -> i.name().equals(name)).mapToLong(FileItem::size).findFirst().orElse(0L);
                 if (Files.exists(file)) {
                     replaces = "Trong " + localDir + " đã có tệp " + name + " ("
-                            + FileItem.formatSize(Files.size(file)) + ").\nTải xuống sẽ thay tệp này bằng bản trên máy chủ.";
+                            + FileItem.formatSize(Files.size(file)) + ").\nGhi đè sẽ thay tệp này. Giữ cả hai sẽ lưu tệp mới với tên khác.";
                 }
             }
             if (part > 0 && part < total) {
-                return Map.of("ask", "Lần truyền trước dừng ở " + FileItem.formatSize(part) + " / "
+                return Map.of("keep", !replaces.isEmpty(), "ask", "Lần truyền trước dừng ở " + FileItem.formatSize(part) + " / "
                         + FileItem.formatSize(total) + ".\n" + (replaces.isEmpty() ? "" : replaces + "\n") + "Truyền tiếp từ đó?");
             }
             if (!replaces.isEmpty()) {
                 return Map.of("overwrite", true, "ask", replaces);
             }
         }
-        transfer = new Transfer(upload, name, file, remoteDir);
+        if ("keep".equals(choice)) {
+            String free = FileItem.freeName(name, false, namesAtTarget(upload)::contains);
+            transfer = upload ? new Transfer(true, free, file, remoteDir) : new Transfer(false, name, localDir.resolve(free), remoteDir);
+        } else {
+            transfer = new Transfer(upload, name, file, remoteDir);
+        }
         run(transfer, "resume".equals(choice));
         return Map.of();
+    }
+
+    /** Mọi tên đang có ở nơi nhận. Windows coi BAI.txt và bai.txt là một nên không phân biệt chữ hoa. */
+    private Set<String> namesAtTarget(boolean upload) throws IOException {
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        if (upload) {
+            withReconnect(client::list).forEach(i -> names.add(i.name()));
+        } else {
+            try (DirectoryStream<Path> files = Files.newDirectoryStream(localDir)) {
+                files.forEach(p -> names.add(p.getFileName().toString()));
+            }
+        }
+        return names;
     }
 
     /** Như start(), nhưng cho nhiều mục cùng lúc; mục nào là thư mục thì truyền mọi thứ bên trong. */
@@ -276,23 +314,27 @@ final class ClientSession {
                 throw new IOException("Trên máy không còn " + name + ", hãy bấm Làm mới");
             }
         }
-        if (choice == null) {
-            List<String> same;
-            if (upload) {
-                Set<String> there = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-                withReconnect(client::list).forEach(i -> there.add(i.name()));
-                same = names.stream().filter(there::contains).toList();
-            } else {
-                same = names.stream().filter(n -> Files.exists(localDir.resolve(n))).toList();
-            }
-            if (!same.isEmpty()) {
+        Map<String, String> renamed = new HashMap<>();
+        if (!"restart".equals(choice)) {
+            Set<String> there = namesAtTarget(upload);
+            List<String> same = names.stream().filter(there::contains).toList();
+            if ("keep".equals(choice)) {
+                there.addAll(names); // tên mới cũng không được trùng mục khác trong cùng lượt
+                for (String name : same) {
+                    boolean directory = upload ? Files.isDirectory(localDir.resolve(name))
+                            : remoteItems.stream().anyMatch(i -> i.directory() && i.name().equals(name));
+                    String free = FileItem.freeName(name, directory, there::contains);
+                    there.add(free);
+                    renamed.put(name, free);
+                }
+            } else if (!same.isEmpty()) {
                 return Map.of("overwrite", true, "ask", (upload ? "Trên máy chủ, thư mục " + remoteDir : "Trong " + localDir)
                         + " đã có: " + String.join(", ", same.subList(0, Math.min(5, same.size())))
                         + (same.size() > 5 ? " và " + (same.size() - 5) + " mục khác" : "")
-                        + ".\nTệp trùng tên, kể cả trong thư mục, sẽ bị thay bằng bản mới. Các tệp khác giữ nguyên.");
+                        + ".\nGhi đè sẽ thay các tệp trùng tên, kể cả trong thư mục. Giữ cả hai sẽ lưu mục mới với tên khác.");
             }
         }
-        Batch b = new Batch(upload, List.copyOf(names), localDir, remoteDir);
+        Batch b = new Batch(upload, List.copyOf(names), renamed, localDir, remoteDir);
         transfer = b;
         runBatch(b);
         return Map.of();
@@ -502,7 +544,7 @@ final class ClientSession {
 
                 @Override
                 public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-                    dirs.add(nameOf(dir));
+                    dirs.add(b.savedPath(nameOf(dir)));
                     checkCount(files.size() + dirs.size());
                     return FileVisitResult.CONTINUE;
                 }
@@ -510,7 +552,7 @@ final class ClientSession {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                     if (attrs.isRegularFile() && !file.toString().endsWith(".part")) {
-                        files.add(new Batch.Item(nameOf(file), file, attrs.size()));
+                        files.add(new Batch.Item(b.savedPath(nameOf(file)), file, attrs.size()));
                         checkCount(files.size() + dirs.size());
                     }
                     return FileVisitResult.CONTINUE;
@@ -518,7 +560,7 @@ final class ClientSession {
 
                 @Override
                 public FileVisitResult visitFileFailed(Path file, IOException e) {
-                    files.add(new Batch.Item(nameOf(file), file, 0L)); // để báo tên mục không đọc được
+                    files.add(new Batch.Item(b.savedPath(nameOf(file)), file, 0L)); // để báo tên mục không đọc được
                     return FileVisitResult.CONTINUE;
                 }
             });
@@ -542,7 +584,7 @@ final class ClientSession {
         workDir = ""; // đường lệnh chính sắp đi khắp cây thư mục
         while (!dirs.isEmpty()) {
             String dir = dirs.pop();
-            Files.createDirectories(b.localFile.resolve(dir));
+            Files.createDirectories(b.localFile.resolve(b.savedPath(dir)));
             client.cwd((b.remoteDir.endsWith("/") ? b.remoteDir : b.remoteDir + "/") + dir);
             for (FileItem item : client.list()) {
                 addRemote(b, dir + "/", item, files, dirs);
@@ -556,8 +598,9 @@ final class ClientSession {
 
     /** Tên do máy chủ gửi về không được dẫn ra ngoài thư mục đang chọn. */
     private static void addRemote(Batch b, String parent, FileItem item, List<Batch.Item> files, Deque<String> dirs) throws IOException {
-        Path dir = b.localFile.resolve(parent).normalize();
-        Path target = dir.resolve(item.name()).normalize();
+        String path = b.savedPath(parent + item.name());
+        Path dir = b.localFile.resolve(path.substring(0, path.lastIndexOf('/') + 1)).normalize();
+        Path target = b.localFile.resolve(path).normalize();
         if (!dir.equals(target.getParent())) {
             throw new IOException("Tên tệp không hợp lệ: " + item.name());
         }

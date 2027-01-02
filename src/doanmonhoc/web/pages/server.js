@@ -10,7 +10,7 @@ const phien = new Bang($('ds-phien'), {
 });
 const tk = new Bang($('ds-tk'), {
   khoa: u => u.username, trong: 'Chưa có tài khoản.', 
-  o: u => [o(u.username), o(u.role), o(u.home), o(u.admin ? 'Mọi tài khoản' : duocTai(u.username).join(', ') || '-'), o(u.active ? 'Hoạt động' : 'Đã khóa', u.active ? 'ok' : 'error')],
+  o: u => [o(u.username), o(u.role), o(u.home), o(u.email || 'Chưa có, chỉ dùng mật khẩu', u.email ? '' : 'mo'), o(u.admin ? 'Mọi tài khoản' : duocTai(u.username).join(', ') || '-'), o(u.active ? 'Hoạt động' : 'Đã khóa', u.active ? 'ok' : 'error')],
 });
 const ls = new Bang($('ds-ls'), {
   khoa: l => l.time + l.path + l.status, tim: l => l.user + ' ' + l.path, trong: 'Chưa có lần truyền nào.',
@@ -98,6 +98,12 @@ $('cap-quyen').onclick = async () => {
   const doi = await hoiQuyen(tk.chon.username);
   if (doi?.length) lam($('cap-quyen'), async () => { try { for (const q of doi) await goi('server/permissions/set', q); } finally { await docTk(); } });
 };
+$('doi-email').onclick = async () => {
+  if (!tk.chon) return baoLoi('Bấm chọn một tài khoản trong bảng trước, rồi bấm Email nhận mã.');
+  const { username, email } = tk.chon;
+  const moi = await hoi({ tieuDe: 'Email nhận mã của ' + username, noiDung: 'Mỗi lần đăng nhập, mã 6 số được gửi tới email này. Để trống là chỉ cần mật khẩu.', nhap: true, giaTri: email, nut: [['Hủy', null], ['Lưu email', true, 'nut-chinh']] });
+  if (moi !== null && moi !== email) lam($('doi-email'), async () => { await goi('server/users/email', { username, email: moi }); await docTk(); });
+};
 $('tai-tk').onclick = () => lam($('tai-tk'), docTk);
 $('tai-ls').onclick = () => lam($('tai-ls'), docLs);
 $('loc-ls').oninput = e => { ls.loc = e.target.value; ls.ve(); };
@@ -112,7 +118,7 @@ function ve() {
     if (dangChay !== null) nhay(document.querySelector('.cong'), 'doi-tt');
     dangChay = sv.running;
     const diaChi = dangChay ? `${sv.ips[0]}:${sv.port}` : 'Chưa mở';
-    datChu($('nhac'), dangChay ? 'Máy Client nhập địa chỉ này' : 'Chọn cổng rồi bấm Khởi động Server');
+    datChu($('nhac'), dangChay ? 'Máy Client nhập địa chỉ này' + (sv.vpn ? `. Máy ở mạng khác nhập ${sv.vpn}:${sv.port}` : '') : 'Chọn cổng rồi bấm Khởi động Server');
     // Vừa bấm khởi động thì địa chỉ hiện ra từng ký tự
     $('dia-chi').replaceChildren(...(vuaBat ? [...diaChi].map((c, i) => { const s = the('span', { className: 'ky', textContent: c }); s.style.setProperty('--i', i); return s; }) : [diaChi]));
     $('chep').hidden = !dangChay;
@@ -120,6 +126,7 @@ function ve() {
     $('bat-tat').textContent = dangChay ? 'Dừng Server' : 'Khởi động Server';
     $('bat-tat').className = 'nut ' + (dangChay ? 'nut-xoa' : 'nut-chinh');
   }
+  $('nhac-mail').hidden = sv.twoFactor !== false;
   if (sv.askCount !== undefined && sv.askCount !== soLanXin) { soLanXin = sv.askCount; docTk().catch(() => {}); }
   const moi = JSON.stringify(sv.sessions);
   if (moi !== phienTruoc) { phienTruoc = moi; phien.dat(sv.sessions); datChu($('so-phien'), sv.sessions.length ? String(sv.sessions.length) : ''); }

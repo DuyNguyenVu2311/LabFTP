@@ -138,7 +138,7 @@ const moChu = cd => { if (!dangBan()) lam(() => docChu(cd)); };
 
 /* ===== Đăng nhập, ngắt kết nối ===== */
 const form = $('form-dang-nhap');
-const DICH_530 = [[/too many/i, 'Sai mật khẩu quá nhiều lần nên máy chủ tạm chặn. Chờ hết số giây trong ngoặc rồi thử lại.'], [/locked/i, 'Tài khoản đang bị khóa. Nhờ quản trị viên mở khóa ở trang Server.'], [/invalid|credential/i, 'Sai tên đăng nhập hoặc mật khẩu.']];
+const DICH_530 = [[/wrong code/i, 'Mã chưa đúng, xem lại thư mới nhất.'], [/code expired/i, 'Mã đã hết hạn hoặc sai quá 5 lần. Bấm Gửi lại mã.'], [/session expired/i, 'Phiên đăng nhập đã hết, hãy đăng nhập lại.'], [/too many/i, 'Sai mật khẩu quá nhiều lần nên máy chủ tạm chặn. Chờ hết số giây trong ngoặc rồi thử lại.'], [/locked/i, 'Tài khoản đang bị khóa. Nhờ quản trị viên mở khóa ở trang Server.'], [/invalid|credential/i, 'Sai tên đăng nhập hoặc mật khẩu.']];
 const dich530 = loi => { const c = DICH_530.find(([mau]) => mau.test(loi)); return /^530\b/.test(loi) && c ? `${c[1]} (${loi})` : loi; };
 function baoDangNhap(loi, tuChoi) {
   $('loi-dang-nhap').replaceChildren(loi);
@@ -149,6 +149,7 @@ function baoDangNhap(loi, tuChoi) {
 function hienDangNhap(loi = '', tuChoi = false) {
   $('lam-viec').hidden = $('viec-client').hidden = true;
   $('dang-nhap').hidden = false;
+  hienMaOtp(false);
   document.title = 'LabFTP Client';
   tt.vaoRoi = false; rut = khe = 0; baoCao = null; theoDoi = false;
   form.password.value = '';
@@ -169,16 +170,55 @@ function hienLamViec() {
 }
 const docHaiBen = thuMuc => lam(async () => { await docMay(thuMuc).catch(() => docMay()); if (!tt.t?.running) await docChu(); });
 
+async function vaoLamViec() {
+  await capNhat();
+  await chuyenCanh(hienLamViec, 'di-phai');
+  docHaiBen(localStorage[nhoThuMuc()]);
+}
+
+/* ----- Lớp thứ hai: mã 6 số gửi qua email ----- */
+const formMa = $('form-ma');
+let henGuiLai;
+function hienMaOtp(co) {
+  form.hidden = co; formMa.hidden = !co;
+  formMa.reset(); baoMa('');
+  clearInterval(henGuiLai);
+  if (co) { form.password.value = ''; formMa.code.focus(); }
+}
+function baoMa(loi) { $('loi-ma').textContent = loi; $('loi-ma').hidden = !loi; formMa.classList.toggle('tu-choi', !!loi); if (loi) nhay(formMa, 'lac'); }
+/** Chờ 30 giây mới cho gửi lại, vì thư thường tới chậm vài giây. */
+function demGuiLai() {
+  let con = 30;
+  const ve = () => { $('gui-lai').disabled = con > 0; $('gui-lai').textContent = con > 0 ? `Gửi lại mã (${con})` : 'Gửi lại mã'; if (con-- <= 0) clearInterval(henGuiLai); };
+  clearInterval(henGuiLai);
+  henGuiLai = setInterval(ve, 1000);
+  ve();
+}
+formMa.code.oninput = () => { formMa.code.value = formMa.code.value.replace(/\D/g, ''); if (formMa.code.value.length === 6 && !$('xac-nhan').disabled) formMa.requestSubmit(); };
+formMa.onsubmit = async e => {
+  e.preventDefault();
+  const nut = $('xac-nhan');
+  if (nut.disabled) return;
+  nut.disabled = true; baoMa('');
+  try { await goi('client/code', { code: formMa.code.value }); await vaoLamViec(); }
+  catch (err) { baoMa(dich530(err.message)); formMa.code.select(); }
+  nut.disabled = false;
+};
+$('gui-lai').onclick = async () => {
+  $('gui-lai').disabled = true; baoMa('');
+  try { await goi('client/code/send'); demGuiLai(); formMa.reset(); formMa.code.focus(); } catch (err) { baoMa(err.message); $('gui-lai').disabled = false; }
+};
+$('ma-lai').onclick = () => { goi('client/code/cancel').catch(() => {}); hienDangNhap(); };
+
 form.onsubmit = async e => {
   e.preventDefault();
   const nut = $('ket-noi'), f = Object.fromEntries(new FormData(form));
   nut.disabled = true; nut.textContent = 'Đang kết nối...'; baoDangNhap('', false);
   try {
-    await goi('client/login', f);
+    const { codeEmail } = await goi('client/login', f);
     localStorage.dangNhap = JSON.stringify([f.host, f.port, f.username]);
-    await capNhat();
-    await chuyenCanh(hienLamViec, 'di-phai');
-    docHaiBen(localStorage[nhoThuMuc()]);
+    if (codeEmail) { $('ma-email').textContent = codeEmail; hienMaOtp(true); demGuiLai(); }
+    else await vaoLamViec();
   } catch (err) {
     baoDangNhap(dich530(err.message), true);
     // Nối vào chính máy này mà Server chưa bật: chỉ luôn chỗ bật
@@ -257,8 +297,8 @@ async function truyen(len, ds) {
   const kq = await bat();
   if (!kq?.ask) return;
   const choice = await hoi(kq.overwrite
-    ? { tieuDe: len ? 'Ghi đè tệp trên máy chủ' : 'Ghi đè tệp trên máy', noiDung: kq.ask, nut: [[gui.names ? 'Không truyền' : 'Giữ tệp cũ', null], ['Ghi đè', 'restart', 'nut-chinh']] }
-    : { tieuDe: 'Tiếp tục truyền tệp', noiDung: kq.ask, nut: [['Đóng', null], ['Truyền lại từ đầu', 'restart'], ['Truyền tiếp', 'resume', 'nut-chinh']] });
+    ? { tieuDe: len ? 'Tệp đã có trên máy chủ' : 'Tệp đã có trên máy này', noiDung: kq.ask, nut: [['Hủy', null], ['Ghi đè', 'restart'], ['Giữ cả hai', 'keep', 'nut-chinh']] }
+    : { tieuDe: 'Tiếp tục truyền tệp', noiDung: kq.ask, nut: [['Đóng', null], ...(kq.keep ? [['Giữ cả hai', 'keep']] : []), [kq.keep ? 'Ghi đè từ đầu' : 'Truyền lại từ đầu', 'restart'], ['Truyền tiếp', 'resume', 'nut-chinh']] });
   if (choice) bat(choice);
 }
 $('tai-len').onclick = () => truyen(true, may.dsChon);
@@ -276,7 +316,7 @@ async function ketThuc() {
   if (kieu === 'xong') { vuaDen = t; if (giamChuyenDong.matches || pHien > .99) mungXong(); }
   if (kieu === 'dung' || tt.mat) return;
   await lam(async () => { await docMay(); await docChu(); });
-  const hang = kieu === 'xong' && hangCua(t.upload ? chu : may, t.roots?.[0] ?? t.name);
+  const hang = kieu === 'xong' && hangCua(t.upload ? chu : may, t.roots?.[0] ?? t.saved);
   if (hang) { hang.scrollIntoView({ block: 'nearest' }); nhay(hang, 'moi-den'); bay(t.name, $(t.upload ? 'p2' : 'p1'), hang, true); }
 }
 function mungXong() {
@@ -294,7 +334,7 @@ function noiDungTruyen() {
   const { t, kieu, mat } = tt;
   if (rut) return { t1: 'Đang ngắt kết nối', t2: 'Phích đã rời khỏi máy chủ' };
   if (baoCao) return baoCao;
-  const t1 = t && (t.upload ? 'Tải lên ' : 'Tải xuống ') + t.name;
+  const t1 = t && (t.upload ? 'Tải lên ' : 'Tải xuống ') + (t.saved ?? t.name);
   if (dangRut) return { t1, t2: 'Đang hủy, thu hồi phần đã truyền', lop: 'error', pt: '%' };
   if (mat && !tt.dangDo) return { t1: 'Mất kết nối tới máy chủ', t2: 'Kiểm tra mạng và Server, rồi bấm Làm mới.', lop: 'error' };
   if (!t) return { t1: 'Chưa có phiên truyền tệp', t2: 'Chọn tệp hoặc thư mục rồi bấm Tải lên hoặc Tải xuống. Cũng có thể kéo sang khung bên kia.' };

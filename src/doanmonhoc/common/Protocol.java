@@ -12,6 +12,9 @@ public final class Protocol {
     public static final String CMD_AUTH = "AUTH";
     /** Tham số của AUTH để bật mã hóa, giống FTPS (RFC 4217). */
     public static final String AUTH_TLS = "TLS";
+    /** Lớp đăng nhập thứ hai: OTP SEND để gửi mã qua email, OTP kèm 6 số để xác nhận, OTP kèm thẻ phiên khi nối lại. */
+    public static final String CMD_OTP = "OTP";
+    public static final String OTP_SEND = "SEND";
     public static final String CMD_PWD = "PWD";
     public static final String CMD_CWD = "CWD";
     public static final String CMD_LIST = "LIST";
@@ -40,6 +43,8 @@ public final class Protocol {
     public static final int CODE_TLS_READY = 234;
     public static final int CODE_PATH_OK = 250;
     public static final int CODE_PWD_OK = 257;
+    /** Mật khẩu đúng, còn thiếu mã 6 số. */
+    public static final int CODE_NEED_OTP = 331;
     public static final int CODE_REST_OK = 350;
     public static final int CODE_NO_DATA_PORT = 425;
     public static final int CODE_FILE_BUSY = 450;
